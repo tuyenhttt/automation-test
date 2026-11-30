@@ -1,0 +1,327 @@
+{
+  "_note": "Do scripts/fetch-spec.mjs tạo — không sửa tay.",
+  "source": "https://ai-social.iriscs.xyz/docs",
+  "specVersion": "V2.35",
+  "previousSpecVersion": null,
+  "lastCheckedAt": "2026-11-30T04:44:23.048Z",
+  "lastChangedAt": "2026-11-30T04:40:50.201Z",
+  "lastChange": {
+    "added": [
+      "sections/status-status.md",
+      "sections/s00-product-goal.md",
+      "sections/s01-system-architecture.md",
+      "sections/s02-core-principle-code-vs-ai-vs-human.md",
+      "sections/s03-module-1-onboarding.md",
+      "sections/s04-module-2-salon-profile.md",
+      "sections/s05-module-3-package-service-rules.md",
+      "sections/s06-module-4-request-ticket.md",
+      "sections/s07-module-5-asset-library.md",
+      "sections/s08-module-6-content-plan.md",
+      "sections/s09-module-7-create.md",
+      "sections/s10-module-8-work-queue.md",
+      "sections/s11-module-9-qc-approval.md",
+      "sections/s12-module-10-schedule-publish.md",
+      "sections/s13-module-11-exception-center.md",
+      "sections/s14-module-12-reporting.md",
+      "sections/s15-module-13-management-dashboard.md",
+      "sections/s16-crm-aisocial-sync.md",
+      "sections/s17-role-based-uxui.md",
+      "sections/s18-core-end-to-end-flow.md",
+      "sections/s19-package-baseline.md",
+      "sections/s20-setup-brand-assets-after-onboarding.md",
+      "sections/s21-optional-chatgpt-mcp-interface.md",
+      "sections/s22-data-state-principles.md",
+      "sections/s23-prototype-design-rules.md",
+      "sections/s24-next-detailing-format.md",
+      "sections/s25-next-recommended-work.md",
+      "sections/s26-demo-1-scope-v215.md",
+      "sections/s27-brandkit.md",
+      "sections/changelog-change-log.md",
+      "screens.md",
+      "INDEX.md"
+    ],
+    "changed": [],
+    "removed": [],
+    "history": null
+  },
+  "files": {
+    "sections/status-status.md": {
+      "fp": "bc208dc5b56b11e2",
+      "fetchedAt": "2026-11-30",
+      "id": "status",
+      "title": "Status",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s00-product-goal.md": {
+      "fp": "8572a39d8c43ed48",
+      "fetchedAt": "2026-11-30",
+      "id": "s00",
+      "title": "Product Goal",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s01-system-architecture.md": {
+      "fp": "d76939a4def10c59",
+      "fetchedAt": "2026-11-30",
+      "id": "s01",
+      "title": "System Architecture",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s02-core-principle-code-vs-ai-vs-human.md": {
+      "fp": "5eb7ea87e6841822",
+      "fetchedAt": "2026-11-30",
+      "id": "s02",
+      "title": "Core Principle — Code vs AI vs Human",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s03-module-1-onboarding.md": {
+      "fp": "b52bb13b14b43342",
+      "fetchedAt": "2026-11-30",
+      "id": "s03",
+      "title": "Module 1 — Onboarding",
+      "version": "LOCKED V1.7",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s04-module-2-salon-profile.md": {
+      "fp": "bbab7a764e625a0f",
+      "fetchedAt": "2026-11-30",
+      "id": "s04",
+      "title": "Module 2 — Salon Profile",
+      "version": "DETAILED V1.9",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s05-module-3-package-service-rules.md": {
+      "fp": "252ba54240895979",
+      "fetchedAt": "2026-11-30",
+      "id": "s05",
+      "title": "Module 3 — Package / Service Rules",
+      "version": "DETAILED V1.6",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s06-module-4-request-ticket.md": {
+      "fp": "f927e6220180d3ec",
+      "fetchedAt": "2026-11-30",
+      "id": "s06",
+      "title": "Module 4 — Request / Ticket",
+      "version": "DETAILED V1.5",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s07-module-5-asset-library.md": {
+      "fp": "bd9bd38827a5d454",
+      "fetchedAt": "2026-11-30",
+      "id": "s07",
+      "title": "Module 5 — Asset Library",
+      "version": "DETAILED V1.8",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s08-module-6-content-plan.md": {
+      "fp": "f939c755f1eaacd5",
+      "fetchedAt": "2026-11-30",
+      "id": "s08",
+      "title": "Module 6 — Content Plan",
+      "version": "DETAILED V1.11",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s09-module-7-create.md": {
+      "fp": "c4524da3f94c1c99",
+      "fetchedAt": "2026-11-30",
+      "id": "s09",
+      "title": "Module 7 — Create",
+      "version": "DETAILED V1.9 (Brand setup: each part on or off per channel)",
+      "group": "",
+      "inProgress": true
+    },
+    "sections/s10-module-8-work-queue.md": {
+      "fp": "a62dee2410506f4e",
+      "fetchedAt": "2026-11-30",
+      "id": "s10",
+      "title": "Module 8 — Work Queue",
+      "version": "DETAILED V1.4",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s11-module-9-qc-approval.md": {
+      "fp": "248f1cb3a44e2bb7",
+      "fetchedAt": "2026-11-30",
+      "id": "s11",
+      "title": "Module 9 — QC + Approval",
+      "version": "DETAILED V2.10 (Posts on: each channel on or off per post · auto-approve Passed · switch per vertical, on = waiting Passed posts approved too, per-post review, override tiers, profile groups, auto-crop · labels = Module 6 · Work queue = Module 8)",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s12-module-10-schedule-publish.md": {
+      "fp": "b79d0cad0cc931f2",
+      "fetchedAt": "2026-11-30",
+      "id": "s12",
+      "title": "Module 10 — Schedule + Publish",
+      "version": "DETAILED V1.2",
+      "group": "",
+      "inProgress": true
+    },
+    "sections/s13-module-11-exception-center.md": {
+      "fp": "95543becb7394bec",
+      "fetchedAt": "2026-11-30",
+      "id": "s13",
+      "title": "Module 11 — Exception Center",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s14-module-12-reporting.md": {
+      "fp": "fde1c561d091ace4",
+      "fetchedAt": "2026-11-30",
+      "id": "s14",
+      "title": "Module 12 — Reporting",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s15-module-13-management-dashboard.md": {
+      "fp": "0625951e1cda774f",
+      "fetchedAt": "2026-11-30",
+      "id": "s15",
+      "title": "Module 13 — Management Dashboard",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s16-crm-aisocial-sync.md": {
+      "fp": "0624c72f723dc732",
+      "fetchedAt": "2026-11-30",
+      "id": "s16",
+      "title": "CRM ↔ Aisocial Sync",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s17-role-based-uxui.md": {
+      "fp": "c2f7b5e4d1609901",
+      "fetchedAt": "2026-11-30",
+      "id": "s17",
+      "title": "Role-Based UX/UI",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s18-core-end-to-end-flow.md": {
+      "fp": "2881daafa5c9e571",
+      "fetchedAt": "2026-11-30",
+      "id": "s18",
+      "title": "Core End-To-End Flow",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s19-package-baseline.md": {
+      "fp": "5c7af9e3bed8e3f6",
+      "fetchedAt": "2026-11-30",
+      "id": "s19",
+      "title": "Package Baseline",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s20-setup-brand-assets-after-onboarding.md": {
+      "fp": "a1b564f73e2a7bc6",
+      "fetchedAt": "2026-11-30",
+      "id": "s20",
+      "title": "Setup / Brand Assets After Onboarding",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s21-optional-chatgpt-mcp-interface.md": {
+      "fp": "6b510828fdcdfb6e",
+      "fetchedAt": "2026-11-30",
+      "id": "s21",
+      "title": "Optional ChatGPT / MCP Interface",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s22-data-state-principles.md": {
+      "fp": "c3963f65431d664d",
+      "fetchedAt": "2026-11-30",
+      "id": "s22",
+      "title": "Data / State Principles",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s23-prototype-design-rules.md": {
+      "fp": "fd0dc596cdbab369",
+      "fetchedAt": "2026-11-30",
+      "id": "s23",
+      "title": "Prototype / Design Rules",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s24-next-detailing-format.md": {
+      "fp": "aea0dd1ebb60e7d2",
+      "fetchedAt": "2026-11-30",
+      "id": "s24",
+      "title": "Next Detailing Format",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s25-next-recommended-work.md": {
+      "fp": "fc071184ced4e12d",
+      "fetchedAt": "2026-11-30",
+      "id": "s25",
+      "title": "Next Recommended Work",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s26-demo-1-scope-v215.md": {
+      "fp": "e3b597712cc89823",
+      "fetchedAt": "2026-11-30",
+      "id": "s26",
+      "title": "Demo 1 Scope (V2.15)",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "sections/s27-brandkit.md": {
+      "fp": "e023da0bac9c45f5",
+      "fetchedAt": "2026-11-30",
+      "id": "s27",
+      "title": "Brandkit",
+      "version": "V1.0 (owner 2026-11-23)",
+      "group": "(không có trong mục lục)",
+      "inProgress": false
+    },
+    "sections/changelog-change-log.md": {
+      "fp": "c703b5af616bdb69",
+      "fetchedAt": "2026-11-30",
+      "id": "changelog",
+      "title": "Change Log",
+      "version": "",
+      "group": "",
+      "inProgress": false
+    },
+    "screens.md": {
+      "fp": "1f2a0822927c861e",
+      "fetchedAt": "2026-11-30"
+    },
+    "INDEX.md": {
+      "fp": "9e52c8a2ffeb30a0",
+      "fetchedAt": "2026-11-30"
+    }
+  }
+}

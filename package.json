@@ -1,0 +1,18 @@
+{
+  "name": "automation-test",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E2E automation test đa project (Playwright + Claude Code), điều phối theo trạng thái task trên tracker (Linear). Project đầu tiên: SAT — Social Tool.",
+  "scripts": {
+    "qa": "node scripts/run-env.mjs",
+    "qa:auth": "node scripts/auth.mjs",
+    "qa:selftest": "node scripts/prd-guard-selftest.mjs",
+    "qa:check": "node scripts/check-projects.mjs",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.10",
+    "dotenv": "^18.0.10"
+  }
+}

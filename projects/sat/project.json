@@ -1,0 +1,129 @@
+{
+  "_note": "Cấu hình riêng của project SAT. Code & skill dùng chung đọc từ file này. Lượt tự động KHÔNG được sửa file này.",
+  "key": "sat",
+  "name": "Social Tool",
+  "enabled": true,
+  "tracker": {
+    "type": "linear",
+    "team": "SAT",
+    "issuePrefix": "SAT",
+    "projectFilter": null,
+    "startDate": null,
+    "statuses": {
+      "inProgress": "In Progress",
+      "inReviewDev": "In Review Dev",
+      "readyForPrd": "Ready for PRD",
+      "inReviewPrd": "In Review PRD",
+      "done": "Done",
+      "stopped": [
+        "Canceled",
+        "Duplicate"
+      ],
+      "paused": [
+        "Backlog",
+        "Pending",
+        "Todo"
+      ]
+    }
+  },
+  "environments": {
+    "dev": {
+      "url": "https://dev.fastboysocial.dev",
+      "urlEnvVar": "BASE_URL",
+      "hostMustStartWith": "dev.",
+      "loginPath": "/login",
+      "login": "password",
+      "version": {
+        "path": "/login",
+        "type": "regex",
+        "pattern": "/assets/index-([\\w-]+)\\.js",
+        "scope": "frontend"
+      },
+      "apiHosts": [
+        "sys.dev.social.fastboy.dev"
+      ]
+    },
+    "prd": {
+      "url": "https://fastboysocial.dev",
+      "readOnly": true,
+      "loginPath": "/login",
+      "login": "manual-google",
+      "version": null,
+      "accountReadOnly": null,
+      "guardVerified": null,
+      "apiHosts": null
+    }
+  },
+  "spec": {
+    "_note": "Trang spec (chỉ đọc, không cần đăng nhập). Lấy về bằng: node scripts/fetch-spec.mjs sat → projects/sat/spec/. Spec + task Linear là nguồn requirement; khác nhau → [CẦN XÁC NHẬN], báo QA (QA xác nhận 2026-11-30).",
+    "type": "aisocial-hub",
+    "url": "https://ai-social.iriscs.xyz/docs",
+    "platformScope": "desktop",
+    "platformNote": "Chỉ test màn hình desktop (AE, Social, Manager, Admin). Bỏ màn hình của Customer trên Social App (mobile) — QA xác nhận 2026-11-30."
+  },
+  "prdScopes": {
+    "client": "PRD_CLIENT_ID",
+    "salon": "PRD_SALON_IDS"
+  },
+  "scopeUrlPatterns": [
+    {
+      "kind": "salon",
+      "in": "url",
+      "pattern": "/salon-profile/whmcs-(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "url",
+      "pattern": "/aisocial/salons/(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "url",
+      "pattern": "[?&]whmcsId=(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "body",
+      "pattern": "\"whmcsId\"\\s*:\\s*\"?(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "body",
+      "pattern": "name=\"whmcsId\"\\s+(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "url",
+      "pattern": "[?&]tenant_id=(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "body",
+      "pattern": "\"tenant_id\"\\s*:\\s*\"?(\\d+)"
+    },
+    {
+      "kind": "salon",
+      "in": "body",
+      "pattern": "name=\"tenant_id\"\\s+(\\d+)"
+    }
+  ],
+  "devWriteScopes": {
+    "salon": [
+      "12",
+      "3",
+      "19754"
+    ]
+  },
+  "devTestData": {
+    "kinds": []
+  },
+  "_fields": {
+    "environments.<env>.apiHosts": "Host API của môi trường (tính là \"hệ thống\" trong chốt chặn). DEV: Khảo sát bundle frontend DEV (mã nguồn FE công khai, /assets/index-*.js) 2026-11-30 — CHƯA đối chiếu request thực tế (.env.dev chưa có tài khoản) [CẦN XÁC NHẬN]. PRD: null = chưa biết → playwright.config.ts từ chối chạy PRD [CẦN XÁC NHẬN].",
+    "environments.<env>.version": "Cách nhận biết deploy mới (scripts/deploy-version.mjs). DEV: mã hash bundle frontend trên /login — chỉ phát hiện deploy FRONTEND; backend chưa có endpoint → vẫn giới hạn 24 giờ. PRD: null (chưa bật PRD) [CẦN XÁC NHẬN].",
+    "environments.prd.accountReadOnly": "Tài khoản PRD chỉ có quyền đọc? null = chưa xác nhận → coi như CÓ quyền ghi (QA chốt 2026-11-30: không giả định).",
+    "environments.prd.guardVerified": "{ at, by, guardFp } — QA kiểm chứng chốt chặn trên PRD (npm run qa -- <key> prd --guard-probe); guardFp = node scripts/check-projects.mjs <key> --guard-fp. null → không chạy được PRD.",
+    "scopeUrlPatterns": "Mẫu chứa client/salon ID (nhóm 1 = ID; client = salon). whmcsId / salon-profile / aisocial/salons: khảo sát bundle frontend DEV 2026-11-30 — chưa đối chiếu request thực tế [CẦN XÁC NHẬN]. tenant_id (API social-account): QA xác nhận 2026-11-30 là salon/client ID.",
+    "devWriteScopes": "Salon/client DEV được phép tạo/sửa dữ liệu — context/TEST_DATA.md (QA xác nhận 2026-11-30). Ghi ngoài danh sách → fixtures/test.ts chặn.",
+    "devTestData.kinds": "Loại dữ liệu Automation được TẠO và XÓA trên DEV. [] = chưa QA cho phép loại nào → không test nào được tạo dữ liệu [CẦN XÁC NHẬN]."
+  }
+}

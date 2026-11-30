@@ -1,0 +1,27 @@
+node_modules/
+
+# Kết quả chạy test — có thể chứa mật khẩu dạng chữ rõ, KHÔNG commit
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Phiên đăng nhập đã lưu — KHÔNG commit
+/playwright/.auth/
+
+# Biến môi trường (tài khoản test, API key) — KHÔNG commit (khớp ở mọi thư mục, kể cả projects/<project>/)
+.env
+.env.*
+
+# Log lượt chạy tự động & email chưa gửi được — KHÔNG commit
+/logs/
+/projects/*/state/outbox/
+
+# Cấu hình Claude cá nhân & spec tạm khi dò locator — KHÔNG commit
+/.claude/settings.local.json
+/projects/*/tests/_explore/
+
+# Bản sao lưu / bản hỏng của state (scripts/check-projects.mjs) và file tạm khi ghi kết quả lần chạy
+/projects/*/state/*.bak
+/projects/*/state/*.broken-*
+/projects/*/state/runs/*.tmp
