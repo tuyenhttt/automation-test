@@ -25,14 +25,16 @@ Task: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects/<key
 - File: `<p>/tests/<TASK>/*.spec.ts` (SMOKE → `<p>/tests/smoke/*.spec.ts`). **Import `test`, `expect` từ `fixtures/test`** (đường dẫn tương đối, vd. `../../../../fixtures/test`).
 - Mỗi case 1 test, tên bắt đầu bằng ID, bước dùng `test.step()`.
 - Tag: `@<TASK>`, `@mod-<module>`, `@P0..P3`; SMOKE thêm `@smoke`; `@prd-safe` **chỉ** khi test case ghi "Chạy trên PRD: Có".
-- Test `@prd-safe`: chỉ đọc; chỉ dùng phạm vi từ `getPrdScopeIds('<loại>')`, gọi `assertPrdAllowed('<loại>', id)` trước khi mở (loại phạm vi: `project.json` → `prdScopes`). Test và **mọi file nó import** (Page Object, helper) **không** dùng: `.request` (page/context), `newContext`, `route`/`unroute`/`routeFromHAR`/`routeWebSocket`, CDP, fixture `playwright`, `test.extend`, `test.use` đổi `baseURL`/`storageState`/fixture, thư viện mạng / tiến trình, `eval`, import động, `testData`. Page Object chỉ `import type` từ `@playwright/test`. (`check-prd-safe.mjs` chặn; `fixtures/test.ts` khóa thêm lúc chạy.)
+- Test `@prd-safe`: chỉ đọc; chỉ dùng phạm vi từ `getPrdScopeIds('<loại>')`, gọi `assertPrdAllowed('<loại>', id)` trước khi mở (loại phạm vi: `project.json` → `prdScopes`). Test và **mọi file nó import** (Page Object, helper) **không** dùng: `.request` (page/context), `newContext`, `browserType` / `launch` / `connect`, `route`/`unroute`/`routeFromHAR`/`routeWebSocket`, CDP, fixture `playwright`, `test.extend`, `test.use` đổi `baseURL`/`storageState`/fixture, thư viện mạng / tiến trình, `eval`, import động, `testData`, đổi `process.env`. Page Object chỉ `import type` từ `@playwright/test`. Tag `@prd-safe` phải viết **nguyên văn** trong file test (tag ghép chuỗi / lấy từ file khác → file không được nạp trên PRD). (`check-prd-safe.mjs` chặn; `fixtures/test.ts` khóa thêm lúc chạy.)
+- **Mọi** test (DEV + PRD) và Page Object — `scripts/script-lint.mjs` chặn trước khi chạy: không `test.fail()` (Playwright tính PASS khi test FAIL), `test.only`, `retries`, test thiếu assertion, `test.skip/fixme` không ghi lý do, ID / tag thiếu (`@<TASK>`, `@P0..P3`, `@mod-…`), trùng ID, email viết cứng, thư viện mạng / tiến trình, ghi / xóa file bằng `fs`, đổi `process.env`, import giá trị từ `@playwright/test`. File setup (`auth.<env>.setup.ts`) cũng import `test` từ `fixtures/test` (chạy trong chốt chặn).
 - **Không** sửa `tests/_guard/` (spec kiểm chứng chốt chặn — chỉ đổi trong phiên chat khi QA yêu cầu).
 - Hybrid: test làm phần tự động; phần QA cần nhìn → `test.info().annotations.push({ type: 'manual-check', description: '...' })`.
 - Locator: `getByTestId` → `getByRole` → `getByLabel/Placeholder` → `getByText` → CSS (có comment lý do). Không `waitForTimeout`, không `networkidle`, không hardcode tài khoản.
 - Tìm locator: spec tạm `<p>/tests/_explore/` trên DEV (xóa sau khi xong) hoặc đọc source ứng dụng (chỉ lấy locator, **không** lấy Expected).
 
 ## Kiểm tra
-- `npm run qa -- <key> dev --list --grep @<TASK>` liệt kê đủ test.
+- `node scripts/script-lint.mjs <key>` không có `ERROR` (`npm run qa` cũng tự chạy, lỗi → không chạy test).
+- `npm run qa -- <key> dev --list --grep "@<TASK>(?![0-9])"` liệt kê đủ test — **mỗi case Automation / Hybrid đúng 1 test** (thiếu → `case-matrix.mjs` tính `NOT TESTED`).
 - Có `@prd-safe` → `node scripts/check-prd-safe.mjs <key>` phải OK.
 - Tính năng đã deploy DEV → chạy thử 1 lần (`--label trial`); FAIL do script → sửa. FAIL do ứng dụng → **không** sửa Expected, ghi chú cho lần test chính thức. Kết quả chạy thử không dùng để duyệt.
 - Không bật `retries`, không bọc assertion trong vòng lặp thử lại để "cho qua" kết quả chập chờn (CLAUDE.md 11).

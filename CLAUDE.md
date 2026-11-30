@@ -71,7 +71,7 @@ Bước nào cần QA → **luôn gửi email rồi dừng chờ** (kể cả kh
 Khi gửi email chờ duyệt, lưu `pendingReview` (mục đang duyệt, giờ gửi, trạng thái tracker, dấu vân tay requirement / test case / kết quả, `runId`, **phiên bản deploy** lúc chạy). Khi QA `/qa-approve`, **không ghi tracker** nếu có bất kỳ điều nào sau — báo QA điểm khác, chạy lại / cập nhật nếu cần và **gửi email duyệt lại**:
 
 1. Trạng thái tracker đổi; requirement đổi; test case đổi; có lần chạy mới hơn lần trong email.
-2. **Phiên bản deploy** của môi trường đó (`node scripts/deploy-version.mjs <key> <env>`) khác lúc chạy, hoặc đã đổi **trong lúc** chạy (`deploy.before ≠ deploy.after` trong `<p>/state/runs/<runId>.json`). Phiên bản đổi → **luôn coi là có ảnh hưởng** → chạy lại (AI không tự phán đoán "không ảnh hưởng").
+2. **Phiên bản deploy** của môi trường đó (`node scripts/deploy-version.mjs <key> <env>`) khác lúc chạy, hoặc đã đổi **trong lúc** chạy (`deploy.status = changed` trong `<p>/state/runs/<runId>.json`). Phiên bản đổi → **luôn coi là có ảnh hưởng** → chạy lại (AI không tự phán đoán "không ảnh hưởng"). Hệ thống có hỗ trợ mà **không đọc được** phiên bản (lúc chạy: `deploy.status = unknown`, hoặc lúc duyệt: `version = null`) → coi như **đã đổi** (không xác nhận được "không đổi").
 3. Kết quả cũ hơn **24 giờ** (DEV và PRD).
 4. Hệ thống **chưa hỗ trợ** đọc phiên bản (`environments.<env>.version = null`) → không kiểm tra được điều 2; email ghi rõ "chưa kiểm tra được phiên bản deploy", vẫn áp dụng điều 1 và 3.
 5. Phiên bản chỉ phản ánh **một phần** hệ thống (`version.scope`, vd. `frontend` = mã hash bundle frontend khi không có endpoint phiên bản) → deploy phần đó được phát hiện theo điều 2; deploy phần còn lại (vd. backend) **không** phát hiện được → dựa vào điều 3. Email ghi rõ phạm vi đã kiểm tra.
@@ -81,7 +81,15 @@ Khi gửi email chờ duyệt, lưu `pendingReview` (mục đang duyệt, giờ 
 - ✅ Chỉ tạo/sửa file trong repo này. ❌ Không sửa source ứng dụng (chỉ đọc).
 - Chạy test **chỉ qua** `npm run qa -- <key> <dev|prd> [tham số playwright]`. `playwright.config.ts` có chốt an toàn — **không gỡ, không nới**:
   - `dev`: dừng nếu host không bắt đầu bằng `environments.dev.hostMustStartWith` hoặc trùng host PRD.
-  - `prd`: dừng nếu project chưa khai báo `environments.prd.readOnly = true`, URL không phải https / sai host, không chạy qua `npm run qa`, hoặc **chốt chặn chưa được QA kiểm chứng** với phiên bản `fixtures/test.ts` hiện tại (mục 3.1); chỉ chạy test gắn `@prd-safe`; không bao giờ chạy `tests/_explore/`.
+  - `prd`: dừng nếu project chưa khai báo `environments.prd.readOnly = true`, URL không phải https / sai host, không chạy qua `npm run qa`, hoặc **chốt chặn chưa được QA kiểm chứng** với phiên bản chốt chặn hiện tại (mục 3.1); chỉ chạy test gắn `@prd-safe`; **chỉ nạp file đã qua `check-prd-safe`** (danh sách + dấu vân tay); không bao giờ chạy `tests/_explore/`.
+- `npm run qa` (`scripts/run-env.mjs`) tự làm, không bỏ qua được (thêm 2026-11-30):
+  - **Khóa chạy test theo project** `logs/run-<key>.lock` (tạo nguyên tử, ghi PID + thời điểm khởi động; khóa sót chỉ nhận lại khi xác nhận tiến trình chủ đã dừng): phiên chat và lượt tự động không chạy test chồng nhau trên cùng project (chung tài khoản, `test-results/<key>`, phiên đăng nhập). Chờ quá lâu → mã thoát 3 → `BLOCKED` (môi trường).
+  - **Kiểm tra script** `scripts/script-lint.mjs` cho **mọi** file test + Page Object (DEV và PRD, mục 7). Có `ERROR` → không chạy.
+  - **Toàn vẹn file bảo vệ** (`fixtures/`, `utils/`, `scripts/`, `playwright.config.ts`, `project.json`, `tests/_guard/`, baseline, `KNOWN_BUGS.md`, kết quả các lần chạy trước): bị tạo / sửa / xóa trong lúc chạy test → lần chạy ghi `integrity.violations`, mã thoát 4, kết quả không dùng để duyệt.
+  - **Phiên bản deploy** trước/sau → `deploy.status` = `same` · `changed` · `unknown` (không đọc được — **không** coi là "không đổi") · `unsupported`.
+- Môi trường, biến phạm vi và cấu hình project được **chụp lúc nạp** (`utils/env.ts`): code test đổi `process.env` / file cấu hình sau đó không đổi được chế độ chốt chặn.
+- **File bảo vệ** (danh sách: `scripts/hooks/protected-paths.mjs` — chốt chặn DEV/PRD, logic tính kết quả, quyền ghi Linear, bộ test kiểm chứng, cấu hình quyền) **chỉ sửa bằng công cụ Edit**, có QA xác nhận (`.claude/settings.json` → `ask`). File thông thường (docs, README, `fetch-spec.mjs`, `export-xlsx.mjs`, test case / test / Page Object / state / context của project) và thao tác hằng ngày đã cấp quyền (chạy test, script đã biết, đọc / ghi Linear sau `/qa-approve`) **không** hỏi lại (thêm 2026-11-30).
+- **Hook bảo vệ file** (`scripts/hooks/protect-files.mjs`, `.claude/settings.json` → `hooks`) cho Bash / PowerShell: (1) lệnh có khả năng ghi file **và** nhắc tới file / thư mục bảo vệ (kể cả tên thư mục cha, giá trị biến, tên bị cắt bởi nháy, `--out` của script) → **chặn cứng**; lệnh có khả năng ghi khác (chuyển hướng, `rm/cp/mv`, `node -e`, script lạ, `python`, cmdlet ghi PowerShell, `npm install`, `git checkout`, `$(…)`) → hỏi; (2) sau mỗi lệnh so trạng thái mọi file bảo vệ → đổi ngoài dự kiến → dừng, báo QA, ghi `logs/protected-changes.log`. **Giới hạn:** ở chế độ auto, "hỏi" của hook do bộ phân loại quyết (không tới QA) — chỉ "chặn cứng" là chắc chắn; lớp (2) phát hiện **sau** khi đã ghi (không ngăn được), không thấy thay đổi do tiến trình nền tiếp tục chạy sau lệnh, và báo nhầm khi phiên khác sửa file bảo vệ cùng lúc → mỗi phiên phát triển dùng **git worktree riêng** (mục 13).
 - `project.json` chứa chốt an toàn → lượt tự động **không được sửa**; chỉ sửa trong phiên chat khi QA yêu cầu.
 - ❌ DEV: không tạo/sửa/xóa dữ liệu ngoài phạm vi `<p>/context/TEST_DATA.md`; không thao tác ra bên ngoài (đăng bài thật, gửi email…) khi QA chưa duyệt.
 - Tracker: chỉ ghi sau khi QA duyệt. Không xóa comment, không sửa mô tả, không đổi assignee/label, không tag Dev.
@@ -96,10 +104,10 @@ Khi gửi email chờ duyệt, lưu `pendingReview` (mục đang duyệt, giờ 
 - **Automation trên PRD chỉ đọc tuyệt đối.** Thao tác khác **không bao giờ** đưa vào automation PRD; cần thì QA làm tay hoặc QA duyệt riêng từng lần trong phiên chat.
 - Test chạy PRD gắn `@prd-safe` — chỉ khi chỉ đọc và chỉ dùng phạm vi được phép.
 - **Chốt an toàn ở mức thực thi** (đều nằm trong file lượt tự động không được sửa):
-  1. `fixtures/test.ts` trên PRD: "hệ thống" = host PRD + `apiHosts`; **chặn mọi request ghi** (POST/PUT/PATCH/DELETE…) từ trình duyệt, fixture `request` và `fetch` của Node; **chặn mọi WebSocket**; chặn request tới ID **ngoài phạm vi** theo `scopeUrlPatterns` (URL mọi request, kể cả GET + body request ghi); **khóa** các đường vòng (`page/context.route`, `unroute`, `routeFromHAR`, `routeWebSocket`, `page.request`/`context.request`, `browser.newContext/newPage`, CDP session, service worker, đổi `baseURL`). Test cố ghi / ra ngoài phạm vi → **FAIL** kèm danh sách. Request đọc dùng POST → QA xác nhận, khai báo `PRD_READONLY_POST_PATHS` trong `<p>/.env.prd` (regex khớp **toàn bộ** đường dẫn; body có `mutation` luôn bị chặn; mục quá rộng → không chạy PRD).
-  2. `scripts/check-prd-safe.mjs <key>` tự chạy trước khi chạy PRD: quét file test `@prd-safe`/`@prd-guard` **và mọi file chúng import** (Page Object, helper): phải import `test` từ `fixtures/test`, chỉ `import type` từ Playwright, không dùng `.request`, `newContext`, route, CDP, fixture `playwright`, `test.extend`, `test.use` đổi fixture an toàn, thư viện mạng / tiến trình, `eval`, import động, `testData`.
+  1. `fixtures/test.ts` trên PRD: "hệ thống" = host PRD + `apiHosts`; **chặn mọi request ghi** (POST/PUT/PATCH/DELETE…) từ trình duyệt, fixture `request` và `fetch` của Node; **chặn mọi WebSocket**; chặn request tới ID **ngoài phạm vi** theo `scopeUrlPatterns` (URL mọi request, kể cả GET + body request ghi); **khóa** các đường vòng (`page/context.route`, `unroute`, `routeFromHAR`, `routeWebSocket`, `page.request`/`context.request`, `browser.newContext/newPage`, `browser.browserType().launch/connect…`, CDP session, service worker, đổi `baseURL`) — với **mọi** test, kể cả test chỉ khai báo `{ browser }` và bước setup PRD (`tests/auth.prd.setup.ts` chạy trong chốt chặn); file test không nằm trong danh sách đã kiểm tra hoặc đã đổi sau khi kiểm tra → FAIL trước khi mở trình duyệt. Test cố ghi / ra ngoài phạm vi → **FAIL** kèm danh sách. Request đọc dùng POST → QA xác nhận, khai báo `PRD_READONLY_POST_PATHS` trong `<p>/.env.prd` (regex khớp **toàn bộ** đường dẫn; body có `mutation` luôn bị chặn; mục quá rộng → không chạy PRD).
+  2. `scripts/check-prd-safe.mjs <key>` tự chạy trước khi chạy PRD: quét file test có tag `@prd-safe`/`@prd-guard` **viết nguyên văn**, bước setup PRD **và mọi file chúng import** (Page Object, helper): phải import `test` từ `fixtures/test`, chỉ `import type` từ Playwright, không dùng `.request`, `newContext`, `browserType` / `launch` / `connect`, route, CDP, fixture `playwright`, `test.extend`, `test.use` đổi fixture an toàn, thư viện mạng / tiến trình, `eval`, import động, `testData`, đổi `process.env`, `test.fail`. Ghi danh sách file đã kiểm tra + dấu vân tay → `playwright.config.ts` **chỉ nạp các file này** trên PRD.
   3. `scripts/prd-guard-selftest.mjs <key>` (`npm run qa:selftest -- <key>`) tự chạy trước khi chạy PRD: kiểm tra chốt chặn **offline** (không gửi request ra mạng). Hỏng → không chạy PRD.
-  4. **Kiểm chứng thực tế trước khi bật Automation PRD** (và mỗi khi `fixtures/test.ts` đổi): QA đăng nhập rồi chạy `npm run qa -- <key> prd --guard-probe` (`tests/_guard/`, chỉ đọc). Tất cả PASS → QA yêu cầu trong phiên chat ghi `environments.prd.guardVerified = { at, by, guardFp }` (`guardFp` = `node scripts/check-projects.mjs <key> --guard-fp` — dấu vân tay `fixtures/test.ts` + URL PRD, `apiHosts`, `prdScopes`, `scopeUrlPatterns`; cách tính: `utils/guard-config.ts`). Thiếu / lệch dấu vân tay (chốt chặn hoặc cấu hình phạm vi đổi) → `playwright.config.ts` từ chối chạy PRD.
+  4. **Kiểm chứng thực tế trước khi bật Automation PRD** (và mỗi khi chốt chặn đổi): QA đăng nhập rồi chạy `npm run qa -- <key> prd --guard-probe` (`tests/_guard/`, chỉ đọc). Tất cả PASS → QA yêu cầu trong phiên chat ghi `environments.prd.guardVerified = { at, by, guardFp }` (`guardFp` = `node scripts/check-projects.mjs <key> --guard-fp` — dấu vân tay **mọi file quyết định chốt chặn** (`fixtures/test.ts`, `utils/env.ts`, `utils/project.ts`, `utils/guard-config.ts`, `playwright.config.ts`, `scripts/run-env.mjs`, `scripts/check-prd-safe.mjs`, `scripts/prd-guard-selftest.mjs`, `<p>/tests/auth.prd.setup.ts`, `<p>/tests/_guard/*`) + URL PRD, `apiHosts`, `prdScopes`, `scopeUrlPatterns`; cách tính: `utils/guard-config.ts`). Thiếu / lệch dấu vân tay → `playwright.config.ts` từ chối chạy PRD.
   5. `assertPrdAllowed(<loại>, id)` (`utils/env.ts`) trước khi mở phạm vi.
 - **Rủi ro còn lại** (chốt chặn không tự phát hiện được): request GET có tác dụng ghi (link xác nhận / hủy đăng ký…), tiến trình ngoài Playwright. → Test PRD chỉ mở trang / đọc; tài khoản chỉ đọc là lớp bảo vệ tốt nhất.
 
@@ -127,7 +135,7 @@ Khi gửi email chờ duyệt, lưu `pendingReview` (mục đang duyệt, giờ 
 - Chưa rõ → `[CẦN XÁC NHẬN]`. Quan sát thực tế chỉ ghi "theo quan sát, chưa xác nhận". Không sửa Expected để PASS.
 
 ### 5.2. Phiên bản requirement & test case
-- Viết test case → lưu bản chụp requirement (task cha + task con + comment không phải của 🤖 + **danh sách mục spec đã dùng kèm phiên bản & dấu vân tay** từ `<p>/spec/manifest.json`) vào `<p>/state/snapshots/<TASK>.requirement.md` và dấu vân tay (`node scripts/fingerprint.mjs <file>`) vào state. Nhờ vậy spec đổi cũng được phát hiện như requirement đổi.
+- Viết test case → lưu bản chụp requirement (task cha + task con + comment không phải của 🤖 + **danh sách mục spec đã dùng kèm phiên bản & dấu vân tay** từ `<p>/spec/manifest.json`) vào `<p>/state/snapshots/<TASK>.requirement.md` và dấu vân tay vào state. Nhờ vậy spec đổi cũng được phát hiện như requirement đổi. Bản chụp **do script dựng** (`node scripts/snapshot.mjs`, từ dữ liệu tracker nguyên văn) — không chứa trạng thái / độ ưu tiên / nhãn / ngày chụp, comment theo thời gian → cùng requirement luôn cùng dấu vân tay; tracker chỉ đổi trạng thái **không** bị coi là requirement đổi.
 - Mỗi lượt, task chưa done: chụp lại, so dấu vân tay:
 
 | Trường hợp | Hành động |
@@ -180,7 +188,8 @@ File: `<p>/test-cases/<TASK>.md`. Mỗi case:
 ## 7. Chuẩn code
 
 - Cấu trúc: `<p>/pages/` (Page Object), `<p>/tests/<TASK>/` (feature), `<p>/tests/smoke/`, `<p>/tests/_guard/` (kiểm chứng chốt chặn PRD); dùng chung `fixtures/`, `utils/`.
-- **Mọi file test (`*.spec.ts`) import `test`, `expect` từ `fixtures/test`** (không import trực tiếp `@playwright/test`). Page Object: chỉ `import type { Page, Locator } from '@playwright/test'`.
+- **Mọi file test (`*.spec.ts`) và file setup (`auth.<env>.setup.ts`) import `test`, `expect` từ `fixtures/test`** (không import trực tiếp `@playwright/test`). Page Object: chỉ `import type { Page, Locator } from '@playwright/test'`.
+- `scripts/script-lint.mjs` (tự chạy trong `npm run qa`) chặn: `test.fail()` (Playwright tính PASS khi test FAIL), `test.only`, `retries`, test không có assertion, `test.skip/fixme` không ghi lý do, ID / tag thiếu hoặc trùng ID, email viết cứng, thư viện mạng / tiến trình, ghi / xóa file bằng `fs`, đổi `process.env`, import giá trị từ Playwright. (`tests/_explore/`: ghi file / chờ cố định chỉ cảnh báo.)
 - Tên test bắt đầu bằng ID; các bước dùng `test.step()`.
 - **Tag:** `@<TASK>` · `@mod-<module>` · `@P0`…`@P3` · `@smoke` · `@regression` · `@prd-safe`. Vd. `test('SAT-897-TC01 - ...', { tag: ['@SAT-897', '@mod-work-queue', '@P1', '@prd-safe'] }, ...)`.
 - Chỉ viết script cho case **Automation** (và phần tự động của **Hybrid**).
@@ -211,16 +220,21 @@ File: `<p>/test-cases/<TASK>.md`. Mỗi case:
 
 Chưa đủ bằng chứng → "Chưa xác định" (không tính `FAIL`). **Chỉ `FAIL` mới được đề xuất trả task về inProgress.**
 
+**Tính kết quả bằng script, không do AI tự suy** (thêm 2026-11-30): `node scripts/case-matrix.mjs <key> <TASK> <env> --runs <…> --classify <file>` tính kết quả từng case + task + điều kiện mục 9 từ test case đã duyệt, `state/runs/*.json`, kết quả tay, baseline, `KNOWN_BUGS.md`. AI chỉ **phân loại nguyên nhân cho test FAIL** (bảng trên) vào file `--classify`; phân loại không biến test FAIL / skip / thiếu thành PASS. Script tự áp dụng:
+- Case Automation không có test, test bị skip trên môi trường case áp dụng, test dùng `test.fail()`, trùng ID → `NOT TESTED`; `test.fixme` → `NEED CLARIFICATION`; bước setup (đăng nhập) lỗi → `BLOCKED`.
+- Hybrid = phần tự động **và** phần tay.
+- **Kết quả test tay hết hiệu lực** (QA chốt 2026-11-30) khi: quá 24 giờ · phiên bản deploy đổi · **nội dung chính case đó** đổi (dấu vân tay từng case). Không dùng kết quả tay cũ để PASS phiên bản mới; chỉ yêu cầu QA test lại đúng các case bị ảnh hưởng.
+
 ## 9. Kết quả task & điều kiện PASS
 
-Kết quả task = mức **nặng nhất** trong các case thuộc phạm vi (bỏ `NOT APPLICABLE`): `FAIL` → `BLOCKED` → `NEED CLARIFICATION` → `NEED MANUAL TEST` → `NOT TESTED` → `PARTIAL PASS` → `PASS`.
+Kết quả task = mức **nặng nhất** trong các case thuộc phạm vi (bỏ `NOT APPLICABLE`): `FAIL` → `BLOCKED` → `NEED CLARIFICATION` → `NEED MANUAL TEST` → `NOT TESTED` → `PARTIAL PASS` → `PASS` — do `scripts/case-matrix.mjs` tính (mục 8).
 
 ### 9.1. PASS trên DEV — đủ **tất cả**
 1. Mọi case áp dụng DEV (Automation + Manual + Hybrid, mọi Priority kể cả P2/P3) = `PASS`.
 2. Có **bộ Smoke đã được QA duyệt** (`tasks["<PREFIX>-SMOKE"].status = "done"`) và Smoke (`@smoke`) `PASS`.
 3. Regression liên quan (mục 12): không có lỗi mới, không có lỗi cũ chưa được QA xác nhận, không có test không ổn định. Chỉ lỗi nằm trong `KNOWN_BUGS.md` (QA xác nhận) mới không chặn PASS.
 4. Không còn `[CẦN XÁC NHẬN]` trong case thuộc phạm vi; không case nào không ổn định.
-5. Phiên bản deploy không đổi trong lúc chạy (nếu hệ thống hỗ trợ).
+5. Phiên bản deploy không đổi trong lúc chạy và đọc được (nếu hệ thống hỗ trợ); không có file bảo vệ bị thay đổi trong lúc chạy (mục 3).
 
 ### 9.2. PASS trên PRD — đủ **tất cả**
 1. Mọi case "Chạy trên PRD: Có" = `PASS` (Automation `@prd-safe` + Manual/Hybrid QA làm trên PRD). Case còn lại = `NOT APPLICABLE`. Case "Chạy trên PRD: Có" mà chưa có test `@prd-safe` → `NOT TESTED` (không phải N/A).
@@ -244,7 +258,7 @@ Kết quả task = mức **nặng nhất** trong các case thuộc phạm vi (b�
 
 ```
 Project: <key> | Task: <TASK> | Môi trường: DEV/PRD | Kết quả: <PASS|FAIL|...> | Lần chạy: <runId> | Phiên bản deploy: <version | chưa hỗ trợ>
-Lệnh: npm run qa -- <key> dev --run-group <TASK>-<runId> --grep @<TASK>   (+ @smoke, regression theo module)
+Lệnh: npm run qa -- <key> dev --run-group <TASK>-<runId> --grep "@<TASK>(?![0-9])"   (+ @smoke, regression theo module) · kết quả: node scripts/case-matrix.mjs
 Feature: X case — PASS X | FAIL X | BLOCKED X | NEED MANUAL TEST X | NEED CLARIFICATION X | NOT TESTED X | NOT APPLICABLE X
 Smoke: X/X PASS | Regression (@mod-xxx): X/X PASS — lỗi mới X · lỗi cũ chưa xác nhận X · bug đã biết X · không ổn định X
 | ID | Tên | Priority | Method | Kết quả | Loại lỗi | Nguyên nhân | Bằng chứng |
@@ -281,6 +295,9 @@ Không ổn định: ... | Dữ liệu chưa dọn: ... | Thay đổi locator (n
 ## 13. Độ ổn định khi chạy đa project
 
 - **Không chạy chồng:** khóa `logs/qa-daily.lock` (`scripts/qa-lock.ps1`, dùng bởi `run-daily.ps1`) tạo nguyên tử, ghi **thời điểm tạo** + với lượt chạy và tiến trình claude đang chạy: **PID, tên, thời điểm khởi động**. Tiến trình chủ "còn hoạt động" khi PID còn tồn tại, cùng tên và cùng thời điểm khởi động (PID bị dùng lại → coi là đã dừng). Khóa kiểu cũ không ghi PID → dò tiến trình lượt tự động (dòng lệnh) khởi động trước lúc tạo khóa. **Chỉ giải phóng khóa sót khi xác nhận** mọi tiến trình chủ đã dừng — không bao giờ theo tuổi khóa; bản khóa sót được giữ lại `qa-daily.lock.stale-<thời gian>`. Khóa còn sống quá 6 giờ → chỉ ghi log để QA kiểm tra. Xem trạng thái: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qa-lock.ps1 -Action status`. `qa-approve` thấy khóa `alive` cho đúng project của task + task `inFlight.by = "auto"` → đợi.
+- **Không chạy test chồng trong 1 project:** `npm run qa` giữ khóa `logs/run-<key>.lock` suốt lần chạy (mục 3) — phiên chat và lượt tự động (khác task, cùng project) xếp hàng, không dùng chung tài khoản / `test-results/<key>` / phiên đăng nhập cùng lúc. Project khác chạy song song bình thường.
+- **Nhiều phiên Claude phát triển song song:** mỗi phiên dùng **git worktree riêng** (`git worktree add ../automation-test-<việc> -b <nhánh>`), không sửa chung thư mục làm việc — tránh lẫn thay đổi khi commit và báo động giả của chốt toàn vẹn / hook bảo vệ file. Thư mục làm việc chính chỉ dành cho lượt tự động và phiên duyệt của QA (`/qa-approve`, `/qa-revise`, `/qa-manual`). Hợp nhất qua merge sau khi QA review.
+- **Kiểm chứng chính luồng QA:** `npm run qa:wftest` (`scripts/wftest/`) — dựng project giả `wft` trong `.wftest/`, app DEV giả ở 127.0.0.1, không gọi Linear / SendGrid / mạng ngoài. Chạy sau mỗi lần sửa script / fixture / skill liên quan; phải xanh hết.
 - **Cô lập project:** mỗi project chạy bằng **1 tiến trình claude riêng** (`/qa-daily <key>`), giới hạn 50 phút; lỗi / treo → ghi log, sang project khác. Phiên đăng nhập (`playwright/.auth/<key>-<env>.json`), `test-results/<key>`, báo cáo, `state/` đều tách theo project. `run-env.mjs` bỏ mọi biến môi trường riêng của project từ bên ngoài; `playwright.config.ts` nạp `.env` của **đúng** project (ghi đè). Mỗi bước chỉ đọc/ghi state, test, context của project có tiền tố trùng mã task.
 - **Cấu hình không trùng:** `npm run qa:check` (`scripts/check-projects.mjs`, tự chạy đầu mỗi lượt): key = tên thư mục, `issuePrefix` không trùng, phạm vi tracker (team + `projectFilter`) không trùng, task trong state đúng tiền tố, URL DEV/PRD hợp lệ. `ERROR` → project đó không được xử lý, email QA 1 lần.
 - **State không mất / hỏng:** đầu lượt sao lưu `tasks.json` → `tasks.json.bak`; file hỏng → giữ bản hỏng, khôi phục bản sao lưu, email QA. Chỉ sửa `tasks.json` bằng công cụ Edit/Write (báo lỗi nếu file đổi từ lần đọc → đọc lại rồi sửa), không ghi bằng lệnh shell. `inFlight` + làm tiếp phần dở (skill `qa-daily`).

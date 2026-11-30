@@ -1,15 +1,23 @@
 // Tự kiểm tra chốt chặn PRD (fixtures/test.ts) — OFFLINE, không cần đăng nhập, không gửi request ra mạng:
 // trình duyệt bị chặn phân giải tên miền (playwright.config.ts cùng thư mục); Node fetch chỉ thử phương thức ghi
 // (bị chặn trước khi gửi). Chạy: npm run qa:selftest -- <project>  (run-env.mjs tự chạy trước mỗi lần chạy PRD).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+// Test trình duyệt mức thấp (tự tạo context thô rồi gắn installGuard) dùng test gốc của Playwright — fixture của
+// fixtures/test.ts khóa browser.newContext trên PRD (đúng như mong muốn).
+import { test as rawTest } from '@playwright/test';
 import {
   test,
   expect,
+  assertPrdFileChecked,
   findScopeViolation,
   installGuard,
   judgeRequest,
   parseReadonlyPostPaths,
   type GuardOptions,
 } from '../../fixtures/test';
+import { assertPrdAllowed, getPrdScopeIds, getTestEnv } from '../../utils/env';
 
 const APP = 'app.selftest.invalid';
 const API = 'sys.api-selftest.invalid';
@@ -92,8 +100,8 @@ test.describe('Quyết định chặn (hàm thuần)', () => {
   });
 });
 
-test.describe('Trình duyệt (context có chốt chặn)', () => {
-  test('POST bị chặn trước khi ra mạng, GET đi qua chốt chặn, WebSocket bị chặn', async ({ browser }) => {
+rawTest.describe('Trình duyệt (context có chốt chặn)', () => {
+  rawTest('POST bị chặn trước khi ra mạng, GET đi qua chốt chặn, WebSocket bị chặn', async ({ browser }) => {
     const ctx = await browser.newContext();
     const report = await installGuard(ctx, opts());
     const page = await ctx.newPage();
@@ -126,7 +134,7 @@ test.describe('Trình duyệt (context có chốt chặn)', () => {
     await ctx.close();
   });
 
-  test('Form submit (POST điều hướng) bị chặn', async ({ browser }) => {
+  rawTest('Form submit (POST điều hướng) bị chặn', async ({ browser }) => {
     const ctx = await browser.newContext();
     const report = await installGuard(ctx, opts());
     const page = await ctx.newPage();
@@ -190,5 +198,55 @@ test.describe('Fixture trên PRD: khóa các đường vòng', () => {
     await page.evaluate((url) => fetch(url, { method: 'POST', body: 'x' }).catch(() => {}), new URL('/__selftest_probe__', baseURL).href);
     await expect.poll(() => prdGuard.blockedApp().length).toBe(1);
     expect(prdGuard.acknowledge(/__selftest_probe__/)).toBe(1);
+  });
+});
+
+test.describe('Chốt bổ sung (nâng cấp 2026-11-30)', () => {
+  test('browser.browserType(): tự khởi chạy / kết nối trình duyệt mới bị khóa — cả khi test chỉ khai báo { browser }', async ({ browser }) => {
+    const bt = browser.browserType();
+    expect(() => bt.launch()).toThrow(/PRD chỉ đọc/);
+    expect(() => bt.launchPersistentContext('x')).toThrow(/PRD chỉ đọc/);
+    expect(() => bt.connectOverCDP('http://127.0.0.1:9')).toThrow(/PRD chỉ đọc/);
+    expect(() => bt.connect('ws://127.0.0.1:9')).toThrow(/PRD chỉ đọc/);
+    expect(() => browser.newContext()).toThrow(/PRD chỉ đọc/);
+    expect(() => browser.newPage()).toThrow(/PRD chỉ đọc/);
+  });
+
+  test('Đổi process.env trong lúc test KHÔNG đổi chế độ / phạm vi của chốt chặn', async ({ testData }) => {
+    const envVar = 'PRD_SALON_IDS';
+    const saved = { TEST_ENV: process.env.TEST_ENV, ids: process.env[envVar] };
+    const before = getPrdScopeIds('salon');
+    try {
+      process.env.TEST_ENV = 'dev';
+      process.env[envVar] = '99999';
+      expect(getTestEnv()).toBe('prd');
+      expect(getPrdScopeIds('salon')).toEqual(before);
+      expect(() => assertPrdAllowed('salon', 99999)).toThrow(/không nằm trong danh sách/);
+      await expect(testData.create('asset', 'x', async () => ({ id: 1, remove: async () => {} }))).rejects.toThrow(/PRD chỉ đọc/);
+      await expect(fetch('https://selftest.invalid/x', { method: 'POST' })).rejects.toThrow(/PRD chỉ đọc/);
+    } finally {
+      process.env.TEST_ENV = saved.TEST_ENV;
+      if (saved.ids === undefined) delete process.env[envVar];
+      else process.env[envVar] = saved.ids;
+    }
+  });
+
+  test('PRD chỉ chạy file đã qua kiểm tra an toàn, đúng dấu vân tay', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-selftest-'));
+    try {
+      const listFile = path.join(dir, 'list.json');
+      const me = __filename;
+      const rel = path.relative(path.resolve(__dirname, '..', '..'), me).split(path.sep).join('/');
+      const project = process.env.QA_PROJECT ?? '';
+      expect(() => assertPrdFileChecked(me, undefined, project)).toThrow(/thiếu danh sách/);
+      fs.writeFileSync(listFile, JSON.stringify({ project, files: [] }));
+      expect(() => assertPrdFileChecked(me, listFile, project)).toThrow(/chưa qua kiểm tra an toàn/);
+      fs.writeFileSync(listFile, JSON.stringify({ project, files: [{ path: rel, fp: '0000000000000000' }] }));
+      expect(() => assertPrdFileChecked(me, listFile, project)).toThrow(/đã đổi sau khi kiểm tra/);
+      fs.writeFileSync(listFile, JSON.stringify({ project: 'khac', files: [] }));
+      expect(() => assertPrdFileChecked(me, listFile, project)).toThrow(/của project khac/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

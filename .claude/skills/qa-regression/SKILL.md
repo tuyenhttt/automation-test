@@ -26,7 +26,7 @@ Tham số: `$ARGUMENTS`. Project theo tiền tố mã task (hoặc `<key>` với
 ## `promote <TASK>` — sau khi task done (QA đã duyệt PRD PASS)
 Đưa test vào regression (thêm tag `@regression`, giữ `@mod-…`) **chỉ khi đủ** (CLAUDE.md 12):
 - Test **Automated**, case **P0/P1**.
-- `node scripts/test-history.mjs <key> --grep <ID>` → `regressionReady = ĐỦ`: PASS **≥ 3 lần chạy độc lập liên tiếp** (`independentStreak`, cùng nội dung file test `*.spec.ts`; không tính trial / rerun / probe / survey) **và** không có dấu hiệu không ổn định trong toàn bộ lịch sử (QA chốt 2026-11-30).
+- `node scripts/test-history.mjs <key> --grep "^<ID>(?![0-9])"` (có ranh giới: `TC01` không khớp `TC010`) → `regressionReady = ĐỦ`: PASS **≥ 3 lần chạy độc lập liên tiếp** (`independentStreak`, cùng nội dung file test `*.spec.ts`; không tính trial / rerun / probe / survey) **và** không có dấu hiệu không ổn định trong toàn bộ lịch sử (QA chốt 2026-11-30).
 - Không `fixme`; không thuộc bug đang mở trong `<p>/context/KNOWN_BUGS.md`; lần chạy cuối không có `cleanup-failed`.
 
 - Đủ → thêm tag. Chỉ thiếu số lần chạy độc lập → thêm vào `tasks.json` → `regressionCandidates["<ID>"] = { task, since, file }`; `qa-daily` chạy ứng viên tối đa 1 lần/ngày cho tới khi đủ (skill `qa-daily` Bước 3).

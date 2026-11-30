@@ -8,7 +8,9 @@
     "qa:auth": "node scripts/auth.mjs",
     "qa:selftest": "node scripts/prd-guard-selftest.mjs",
     "qa:check": "node scripts/check-projects.mjs",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "qa:lint": "node scripts/script-lint.mjs",
+    "qa:wftest": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=DEP0190 --test --test-reporter=spec \"scripts/wftest/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

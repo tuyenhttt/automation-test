@@ -25,3 +25,6 @@ node_modules/
 /projects/*/state/*.bak
 /projects/*/state/*.broken-*
 /projects/*/state/runs/*.tmp
+
+# Bộ test kiểm chứng workflow (npm run qa:wftest) — thư mục tạm
+/.wftest/

@@ -2,17 +2,30 @@
 // Quét mọi spec có tag @prd-safe VÀ mọi file chúng import (Page Object, helper… — trừ fixtures/test.ts).
 // Vi phạm → in danh sách, thoát mã 1 → không chạy PRD. Chốt chặn runtime nằm ở fixtures/test.ts; file này chặn
 // sớm các đường vòng dễ thấy để lỗi hiện ra trước khi mở trình duyệt.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+//
+//   node scripts/check-prd-safe.mjs <project> [--out <file.json>]
+//     --out: ghi danh sách file test đã kiểm tra + dấu vân tay → playwright.config.ts CHỈ nạp các file này khi chạy PRD,
+//            fixtures/test.ts kiểm tra lại dấu vân tay lúc chạy (file đổi sau khi kiểm tra → test FAIL).
+// Luôn kiểm tra bước setup PRD (tests/auth.prd.setup.ts) — chạy trên PRD trước mọi test.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fingerprintText } from './lib.mjs';
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const project = process.argv[2];
+const argv = process.argv.slice(2);
+const optVal = (name) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const repo = path.resolve(optVal('--root') ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
+const outFile = optVal('--out');
+const project = argv.find((a, i) => !a.startsWith('--') && !['--root', '--out'].includes(argv[i - 1]));
 if (!project || !/^[a-z0-9-]+$/.test(project)) {
-  console.error('Cách dùng: node scripts/check-prd-safe.mjs <project>');
+  console.error('Cách dùng: node scripts/check-prd-safe.mjs <project> [--out <file.json>]');
   process.exit(2);
 }
 const testsDir = path.join(repo, 'projects', project, 'tests');
+const prdSetup = path.join(testsDir, 'auth.prd.setup.ts');
 const guardFixture = path.join(repo, 'fixtures', 'test.ts');
 const GUARD_SPEC_DIR = `${path.sep}_guard${path.sep}`;
 
@@ -75,6 +88,13 @@ const rules = [
   { re: /(?<![@\w/.-])playwright\s*[.,}]/, msg: 'dùng fixture `playwright` (tạo request/trình duyệt ngoài chốt chặn)' },
   { re: /\beval\s*\(|\bnew\s+Function\s*\(/, msg: 'dùng eval / new Function' },
   { re: /\btestData\b/, msg: 'dùng testData (tạo dữ liệu) — PRD không bao giờ tạo dữ liệu' },
+  { re: /\bbrowserType\b/, msg: 'dùng browserType (tự khởi chạy / kết nối trình duyệt ngoài chốt chặn)' },
+  { re: /\.(launch|launchPersistentContext|launchServer|connectOverCDP)\s*\(|\.connect\s*\(\s*['"`]?wss?:/, msg: 'tự khởi chạy / kết nối trình duyệt' },
+  {
+    re: /\bprocess\.env(?:\.\w+|\[[^\]]+\])\s*(?:=(?!=)|\+=|\?\?=|\|\|=)|\bdelete\s+process\.env|Object\.assign\(\s*process\.env|\bprocess\.env\s*=(?!=)/,
+    msg: 'đổi biến môi trường lúc chạy (có thể vô hiệu chốt an toàn)',
+  },
+  { re: /\btest(?:\.describe)?\.fail\s*\(/, msg: 'dùng test.fail() (PASS giả)' },
 ];
 
 const problems = [];
@@ -130,12 +150,21 @@ function check(file, isSpec) {
   }
 }
 
+const checkedSpecs = [];
+// Bước setup PRD luôn chạy trên PRD trước mọi test → luôn kiểm tra.
+if (existsSync(prdSetup)) {
+  check(prdSetup, true);
+  checkedSpecs.push(prdSetup);
+}
 for (const file of listSpecs(testsDir)) {
   const src = readFileSync(file, 'utf8');
   // @prd-guard: spec kiểm chứng chốt chặn (tests/_guard/, chạy bằng --guard-probe) — cũng chạy trên PRD.
+  // Chỉ file có tag VIẾT NGUYÊN VĂN mới được kiểm tra và được nạp trên PRD (playwright.config.ts) — tag ghép chuỗi /
+  // lấy từ file khác → file không được nạp, test không chạy trên PRD.
   if (!src.includes('@prd-safe') && !src.includes('@prd-guard')) continue;
   specCount += 1;
   check(file, true);
+  checkedSpecs.push(file);
 }
 
 if (problems.length) {
@@ -143,4 +172,12 @@ if (problems.length) {
   for (const p of [...new Set(problems)]) console.error(`   - ${p}`);
   process.exit(1);
 }
-console.log(`✅ Kiểm tra an toàn PRD (${project}): ${specCount} file test @prd-safe/@prd-guard, ${visited.size} file (kể cả file import) hợp lệ.`);
+if (outFile) {
+  const files = checkedSpecs.map((f) => ({
+    path: path.relative(repo, f).split(path.sep).join('/'),
+    fp: fingerprintText(readFileSync(f, 'utf8')),
+  }));
+  mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
+  writeFileSync(outFile, `${JSON.stringify({ project, createdAt: new Date().toISOString(), files }, null, 2)}\n`, 'utf8');
+}
+console.log(`✅ Kiểm tra an toàn PRD (${project}): ${specCount} file test @prd-safe/@prd-guard + setup PRD, ${visited.size} file (kể cả file import) hợp lệ.`);

@@ -96,8 +96,10 @@ Không áp dụng DEV: n case · Không áp dụng PRD: n case (PRD áp dụng: 
 - **SMOKE** (`<PREFIX>-SMOKE`): `<p>/test-cases/<PREFIX>-SMOKE.md` — case cơ bản (đăng nhập, menu chính mở được từng module trong `PROJECT_CONTEXT.md`, mở phạm vi PRD được phép…), ưu tiên chỉ đọc để chạy cả PRD. Không có task trên tracker → bỏ bước đọc tracker và chụp requirement.
 
 ## 6. Sau khi viết
-1. Chụp requirement: `<p>/state/snapshots/<TASK>.requirement.md` (tiêu đề + mô tả task cha, tiêu đề + mô tả task con, comment **không** bắt đầu bằng `🤖`, theo thời gian) + cuối file mục `## Spec đã dùng` — mỗi dòng `<id> · <tiêu đề> · <phiên bản mục> · fp <fp trong spec/manifest.json>` (chỉ dòng tham chiếu, không chép nội dung spec).
-2. `node scripts/fingerprint.mjs <p>/state/snapshots/<TASK>.requirement.md <p>/test-cases/<TASK>.md`
+1. Chụp requirement — **bằng script, không tự viết tay** (cùng requirement luôn ra cùng dấu vân tay; trạng thái / độ ưu tiên / nhãn tracker KHÔNG nằm trong bản chụp):
+   - Ghi dữ liệu tracker **nguyên văn** (không tóm tắt) vào `<p>/state/snapshots/<TASK>.tracker.json` (ghi đè mỗi lần; nằm trong vùng lượt tự động được ghi; state không commit), dạng `{ "issue": { "identifier", "title", "description" }, "children": [ { "identifier", "title", "description" } ], "comments": [ { "body", "createdAt", "author" } ] }` — `children` lấy đủ mô tả (gọi `get_issue` từng task con nếu `list_issues` không trả mô tả); `comments` là comment của task cha.
+   - `node scripts/snapshot.mjs <key> <TASK> --input <p>/state/snapshots/<TASK>.tracker.json --spec <id mục spec đã dùng, cách nhau dấu phẩy>` → ghi `<p>/state/snapshots/<TASK>.requirement.md` (gồm mục `## Spec đã dùng`: `<id> · <tiêu đề> · <phiên bản mục> · fp <fp>` lấy từ `spec/manifest.json`) và in `SNAPSHOT_FP=<fp>` = `requirementFp`.
+2. `node scripts/fingerprint.mjs <p>/test-cases/<TASK>.md` → `testCaseFp`.
 3. `<p>/state/tasks.json` → `tasks["<TASK>"]`: `status: "tc_review"`, `title`, `url`, `modules`, `testCaseFile`, `testCaseVersion`, `requirementFp`, `testCaseFp`, `updatedAt`, `history`.
 4. **Git:** chỉ khi `git.commit = true` (hiện `false` → không commit).
 5. Trả về (để đưa vào email): số case theo Method/Priority, số câu hỏi `[CẦN XÁC NHẬN]`, **số khác biệt Spec ↔ Tracker (kèm bảng)**, tóm tắt 3–5 dòng, phần đã đổi (nếu là bản sửa).

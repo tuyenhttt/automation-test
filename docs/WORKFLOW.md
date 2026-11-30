@@ -147,6 +147,9 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 - QA muốn bỏ bớt case (vd. "case này không cần test trên PRD") → `/qa-revise` sửa test case → phiên bản mới duyệt lại → chạy lại. **Không** "chấp nhận PARTIAL PASS".
 - PRD không có case nào áp dụng → kết quả chỉ dựa trên Smoke, báo cáo ghi rõ.
 - Chưa có bộ Smoke đã được QA duyệt (`<PREFIX>-SMOKE`) → Smoke = NOT TESTED → task **không thể PASS**; email nhắc QA duyệt bộ Smoke.
+- **Kết quả do script tính, không do AI tự suy** (`scripts/case-matrix.mjs`): AI chỉ phân loại nguyên nhân của test FAIL (bug / script / môi trường). Script tự đảm bảo: case tự động chưa có script → NOT TESTED; test bị bỏ qua (skip) hoặc viết kiểu "mong đợi FAIL" (`test.fail`) → không bao giờ tính PASS; case Hybrid cần cả phần tự động lẫn phần test tay.
+- **Kết quả test tay hết hiệu lực** khi: quá 24 giờ · phiên bản deploy đổi · nội dung **chính case đó** trong test case đổi. Khi đó email chỉ yêu cầu bạn test lại **đúng các case bị ảnh hưởng**.
+- **Không đọc được phiên bản deploy** (trang lỗi / mạng lỗi) → không coi là "không đổi" → kết quả không dùng để duyệt, AI chạy lại.
 
 ## 7. Test không ổn định · Regression baseline · bug đã biết
 
@@ -223,8 +226,10 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 - **Điều kiện bật Automation PRD:** đã khai báo host API của PRD (`environments.prd.apiHosts`), cấu hình phạm vi đã xác nhận, và QA kiểm chứng chốt chặn thành công. Thiếu → hệ thống từ chối chạy PRD, task dừng ở bước PRD và AI email QA.
 - **Cấu trúc URL/API chứa client/salon ID** (`scopeUrlPatterns`) lấy từ khảo sát source + request thực tế. SAT (khảo sát 2026-11-30 từ mã nguồn frontend DEV, **chưa đối chiếu request thực tế** vì `.env.dev` chưa có tài khoản): salon = WHMCS ID; URL `/salon-profile/whmcs-<id>`; API `sys.dev.social.fastboy.dev/v1/mixpost/aisocial/salons/<id>`, tham số / body `whmcsId`; API social-account: `tenant_id` = salon/client ID (QA xác nhận 2026-11-30).
 - **Chốt an toàn PRD trong code** (dùng chung mọi project):
-  - `fixtures/test.ts` chặn mọi request ghi dữ liệu (POST/PUT/PATCH/DELETE), mọi WebSocket, request tới client/salon ngoài phạm vi (khi đã khai báo dạng URL); khóa các cách đi vòng (tự đăng ký route, `page.request`, mở trình duyệt / context mới…) → test cố ghi sẽ FAIL.
-  - `scripts/check-prd-safe.mjs` tự chạy trước khi chạy PRD → quét test PRD **và mọi file chúng dùng** (Page Object, helper).
+  - `fixtures/test.ts` chặn mọi request ghi dữ liệu (POST/PUT/PATCH/DELETE), mọi WebSocket, request tới client/salon ngoài phạm vi (khi đã khai báo dạng URL); khóa các cách đi vòng (tự đăng ký route, `page.request`, mở trình duyệt / context mới, tự khởi chạy trình duyệt qua `browserType`…) → test cố ghi sẽ FAIL. Áp dụng cho **mọi** test và cả **bước kiểm tra phiên đăng nhập PRD** (setup). Môi trường và phạm vi được "chụp" ngay khi nạp — code test không đổi được PRD thành DEV.
+  - `scripts/check-prd-safe.mjs` tự chạy trước khi chạy PRD → quét test PRD, bước setup PRD **và mọi file chúng dùng** (Page Object, helper). Trên PRD hệ thống **chỉ nạp đúng các file đã qua bước quét này** (so cả dấu vân tay — file đổi sau khi quét → FAIL).
+  - Dấu vân tay chốt chặn gồm **mọi file quyết định chốt chặn** (fixture, `utils/env.ts`, cấu hình Playwright, script chạy/kiểm tra, setup PRD, spec kiểm chứng) + cấu hình phạm vi → sửa bất kỳ file nào → phải kiểm chứng lại trên PRD.
+- **Mọi lần chạy test (DEV + PRD)** tự: (1) **khóa theo project** — phiên chat của bạn và lượt tự động không chạy test chồng nhau trên cùng project; (2) **kiểm tra script** (`scripts/script-lint.mjs`) — test viết sai quy tắc (không có kiểm tra kết quả, `test.only`, `test.fail`, ghi file, đổi biến môi trường, email viết cứng…) không được chạy; (3) **kiểm tra file bảo vệ** — code test mà sửa file cấu hình / chốt an toàn / lịch sử chạy → lần chạy bị đánh dấu, không dùng để duyệt, email báo bạn.
   - `scripts/prd-guard-selftest.mjs` (`npm run qa:selftest -- <key>`) tự chạy trước khi chạy PRD → kiểm tra chốt chặn **offline** (không gửi gì ra mạng).
   - **Trước khi bật Automation PRD** (và mỗi khi chốt chặn hoặc cấu hình phạm vi được sửa): QA chạy `npm run qa -- <key> prd --guard-probe` (5 test chỉ đọc, kể cả "mở salon ngoài phạm vi bị chặn") → PASS → AI ghi "đã kiểm chứng" kèm dấu vân tay chốt chặn vào `project.json`. Chưa kiểm chứng / chốt chặn đổi sau khi kiểm chứng → hệ thống **từ chối** chạy test PRD.
   - `assertPrdAllowed()` chặn mở phạm vi ngoài danh sách; `playwright.config.ts` dừng nếu project chưa khai báo PRD chỉ đọc, URL sai, hoặc không chạy qua `npm run qa`.
@@ -247,6 +252,8 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 - **Không email trùng:** mỗi email là 1 file trong `outbox/`; đã gửi thành công → có dấu `.sent.json` → không gửi lại. Nhắc việc chờ duyệt tối đa 1 lần/ngày.
 - **Không comment tracker trùng:** comment có dòng `Mã duyệt: <TASK>-<env>-<mã lần chạy>`; AI kiểm tra trước khi đăng.
 - **Cấu hình không trùng:** `npm run qa:check` kiểm tra mã project, tiền tố task, phạm vi tracker, task lạc project — tự chạy đầu mỗi lượt.
+- **Quyền trong phiên chat** (`.claude/settings.json`): việc hằng ngày (chạy test, sửa test case / test / state / context, đọc và ghi Linear sau `/qa-approve`) **không** hỏi lại. Chỉ hỏi bạn khi AI sửa **file bảo vệ** (chốt chặn DEV/PRD, cách tính kết quả, quyền ghi Linear, bộ test kiểm chứng, cấu hình quyền). Lệnh dòng lệnh cố ghi vào file bảo vệ bị **chặn hẳn**; file bảo vệ bị đổi ngoài dự kiến → AI dừng và báo bạn (`logs/protected-changes.log`).
+- **Nhiều phiên AI cùng phát triển:** mỗi phiên làm trong **git worktree riêng** (thư mục riêng), không sửa chung thư mục chính — tránh lẫn thay đổi và báo động giả.
 
 ## 12. Trạng thái task (`projects/<key>/state/tasks.json`)
 
@@ -277,6 +284,9 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | "Chốt chặn PRD … chưa được kiểm chứng" | `npm run qa:auth -- <key> prd` → `npm run qa -- <key> prd --guard-probe` → PASS → nhờ AI ghi `guardVerified` |
 | Test DEV báo "DEV ngoài phạm vi dữ liệu được phép ghi" | Test ghi vào client/salon không được phép → AI sửa test dùng client trong `devWriteScopes` |
 | Test PRD báo "PRD chỉ đọc: đã CHẶN…" / "ngoài phạm vi" | Test cố ghi / mở phạm vi khác → AI sửa script. Nếu là request đọc dùng POST → QA xác nhận, thêm `PRD_READONLY_POST_PATHS` (đường dẫn cụ thể) |
+| `npm run qa` báo "đang có lượt chạy test khác" (mã 3) | Cùng project đang chạy test ở phiên khác → đợi xong (tự chờ tối đa 20 phút). Khóa sót của tiến trình đã dừng được tự nhận lại |
+| `npm run qa` báo "Kiểm tra script thất bại" | Test viết sai quy tắc → AI sửa script (lỗi script, không phải bug ứng dụng) |
+| `npm run qa` báo "File bảo vệ bị thay đổi" (mã 4) | Code test đã sửa file cấu hình / chốt an toàn → kết quả không dùng; kiểm tra `git diff`, sửa test |
 | Task bị dừng vì lỗi | `/qa-approve <TASK>` |
 | Lịch không chạy (log "Lượt trước còn chạy") | Xem trạng thái khóa: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qa-lock.ps1 -Action status` → `alive` (còn chạy, ghi rõ tiến trình) / `stale` (đã dừng — lượt sau tự nhận lại khóa). Khóa `alive` quá 6 giờ → kiểm tra tiến trình treo |
 | Email báo "cấu hình / state lỗi" | `npm run qa:check` để xem chi tiết, sửa trong phiên chat |
@@ -306,6 +316,10 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `npm run qa:selftest -- <key>` | Tự kiểm tra chốt chặn PRD (offline) |
 | `npm run qa:check` | Kiểm tra cấu hình + state mọi project |
 | `node scripts/test-history.mjs <key> …` | Lịch sử chạy, test không ổn định, số lần chạy độc lập liên tiếp PASS, so baseline |
+| `node scripts/case-matrix.mjs <key> <TASK> <env> --runs …` | Tính kết quả từng case + task + điều kiện PASS (thay AI tự tính) |
+| `node scripts/snapshot.mjs <key> <TASK> --input …` | Bản chụp requirement tất định (đổi trạng thái tracker không bị coi là requirement đổi) |
+| `node scripts/script-lint.mjs <key>` | Kiểm tra quy tắc viết test (tự chạy trong `npm run qa`) |
+| `npm run qa:wftest` | **Bộ test kiểm chứng chính luồng QA** (project giả, app giả ở máy, không gọi Linear / email / mạng ngoài) |
 | `node scripts/check-projects.mjs <key> --guard-fp` | Dấu vân tay chốt chặn PRD (ghi vào `guardVerified` sau khi QA kiểm chứng) |
 | `scripts/qa-lock.ps1 -Action status` | Trạng thái khóa lượt chạy tự động |
 | `node scripts/fetch-spec.mjs <key> [--dry-run]` | Lấy / cập nhật spec nghiệp vụ vào `projects/<key>/spec/` (chỉ đọc trang spec; `--dry-run` = chỉ so sánh, không ghi) |

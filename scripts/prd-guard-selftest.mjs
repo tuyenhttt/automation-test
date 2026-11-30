@@ -38,7 +38,8 @@ const r = spawnSync('npx', ['playwright', 'test', '-c', 'scripts/selftest/playwr
   stdio: 'inherit',
   shell: process.platform === 'win32',
   cwd: repo,
-  env: { ...cleanChildEnv(), QA_PROJECT: key, TEST_ENV: 'prd', QA_SELFTEST_QUIET: quiet ? '1' : '0' },
+  // QA_PRD_SELFTEST: bộ tự kiểm tra chạy file ngoài danh sách check-prd-safe (offline) — playwright.config.ts chính từ chối biến này.
+  env: { ...cleanChildEnv(), QA_PROJECT: key, TEST_ENV: 'prd', QA_PRD_SELFTEST: '1', QA_SELFTEST_QUIET: quiet ? '1' : '0' },
 });
 if (r.status === 0) console.log(`✅ Chốt chặn PRD tự kiểm tra (offline) — ${key}: OK`);
 process.exit(r.status ?? 1);

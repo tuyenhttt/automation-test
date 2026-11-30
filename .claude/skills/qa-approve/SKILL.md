@@ -19,10 +19,10 @@ Task: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects/<key
 ## Bước 1 — Kiểm tra còn đúng với email không (CLAUDE.md 2.2)
 So với `pendingReview`:
 1. Trạng thái tracker hiện tại vẫn như lúc gửi?
-2. Requirement: chụp lại `<p>/state/snapshots/<TASK>.requirement.md` (cách chụp: `qa-testcase` mục 6) → `node scripts/fingerprint.mjs` → trùng `requirementFp`?
+2. Requirement: chụp lại bằng `node scripts/snapshot.mjs` vào file `.new` (cách chụp: `qa-testcase` mục 6, `--spec-from` bản chụp hiện tại) → `SNAPSHOT_FP` trùng `requirementFp`?
 3. Test case: dấu vân tay `<p>/test-cases/<TASK>.md` trùng `testCaseFp`?
-4. Kết quả (khi duyệt kết quả): `lastRun.runId` vẫn là lần chạy trong email, `resultFp` trùng; kết quả **không cũ quá 24 giờ** (DEV và PRD).
-5. **Phiên bản deploy** (khi duyệt kết quả): `node scripts/deploy-version.mjs <key> <env>` → `supported: true` mà `version` khác `pendingReview.deployVersion`, hoặc lần chạy có `deploy.before ≠ deploy.after` → **khác** (deploy mới → phải kiểm thử lại). `supported: false` → ghi "chưa kiểm tra được phiên bản deploy" vào báo cáo trong phiên (không chặn, vẫn áp dụng 1–4). `scope` chỉ là một phần (vd. `frontend`) → ghi rõ "chỉ kiểm tra được deploy <scope>; phần còn lại dựa vào giới hạn 24 giờ".
+4. Kết quả (khi duyệt kết quả): `lastRun.runId` vẫn là lần chạy trong email, `resultFp` trùng; kết quả **không cũ quá 24 giờ** (DEV và PRD). **Tính lại** bằng `node scripts/case-matrix.mjs <key> <TASK> <env> --runs <lastRun.runIds> --classify <lastRun.classifyFile> [--no-regression-tests nếu lastRun có] --json` → `result` phải **trùng** `proposal.result` (vd. kết quả tay vừa quá 24 giờ / deploy đổi → khác → không ghi tracker, nêu đúng case cần QA test lại).
+5. **Phiên bản deploy** (khi duyệt kết quả): `node scripts/deploy-version.mjs <key> <env>` → `supported: true` mà `version` khác `pendingReview.deployVersion`, **hoặc `version` = null (không đọc được)**, hoặc lần chạy có `deploy.status` = `changed` / `unknown` → **khác** (phải kiểm thử lại; không đọc được phiên bản thì không coi là "không đổi"). `supported: false` → ghi "chưa kiểm tra được phiên bản deploy" vào báo cáo trong phiên (không chặn, vẫn áp dụng 1–4). `scope` chỉ là một phần (vd. `frontend`) → ghi rõ "chỉ kiểm tra được deploy <scope>; phần còn lại dựa vào giới hạn 24 giờ".
 
 **Có điểm khác** → **không ghi tracker, không chuyển bước**. Báo QA điểm khác, rồi:
 - Requirement đổi → `status: "tc_revise"`, `feedback: "REQUIREMENT ĐỔI: …"` → `qa-testcase` cập nhật → email duyệt lại.

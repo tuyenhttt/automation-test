@@ -20,6 +20,11 @@
  *
  * Fixture `testData`: tạo dữ liệu test (chỉ DEV, chỉ loại QA cho phép trong `devTestData.kinds`) và tự dọn ĐÚNG bản ghi đã tạo.
  * Tự kiểm tra offline: `npm run qa:selftest -- <project>` (scripts/selftest/).
+ *
+ * Môi trường, biến phạm vi và cấu hình project được CHỤP lúc nạp module (utils/env.ts) — code test đổi process.env
+ * hay project.json sau đó không làm đổi chế độ chốt chặn.
+ * PRD: chỉ chạy test trong file đã qua scripts/check-prd-safe.mjs (danh sách + dấu vân tay do run-env.mjs truyền qua
+ * QA_PRD_CHECKED) — file khác / file đã đổi sau khi kiểm tra → test FAIL trước khi mở trình duyệt.
  */
 import {
   test as base,
@@ -30,8 +35,14 @@ import {
   type Page,
   type TestInfo,
 } from '@playwright/test';
-import { getPrdScopeIds, getTestEnv, type TestEnv } from '../utils/env';
-import { loadProject } from '../utils/project';
+import fs from 'node:fs';
+import path from 'node:path';
+import { envAtLoad, getPrdScopeIds, getTestEnv, projectAtLoadOrThrow, type TestEnv } from '../utils/env';
+import { fingerprintText } from '../utils/guard-config';
+import { REPO_ROOT } from '../utils/project';
+
+/** Môi trường của lần chạy — cố định từ lúc nạp (không đọc lại process.env). */
+const RUN_ENV: TestEnv = getTestEnv();
 
 export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -136,18 +147,18 @@ interface ProjectGuardFields {
 }
 
 /** Cấu hình chốt chặn của project đang chạy, theo môi trường. */
-export function defaultGuardOptions(mode: TestEnv = getTestEnv(), baseURL?: string): GuardOptions {
-  const project = loadProject() as unknown as ProjectGuardFields;
+export function defaultGuardOptions(mode: TestEnv = RUN_ENV, baseURL?: string): GuardOptions {
+  const project = projectAtLoadOrThrow() as unknown as ProjectGuardFields;
   const env = project.environments[mode];
   const url =
     mode === 'prd'
       ? project.environments.prd.url
-      : (baseURL ?? (project.environments.dev.urlEnvVar && process.env[project.environments.dev.urlEnvVar]) ?? project.environments.dev.url);
+      : (baseURL ?? (project.environments.dev.urlEnvVar && envAtLoad(project.environments.dev.urlEnvVar)) ?? project.environments.dev.url);
   const devScopes = project.devWriteScopes ?? {};
   return {
     mode,
     appHosts: [new URL(url).hostname, ...(env.apiHosts ?? [])],
-    readonlyPostPaths: mode === 'prd' ? parseReadonlyPostPaths(process.env.PRD_READONLY_POST_PATHS) : [],
+    readonlyPostPaths: mode === 'prd' ? parseReadonlyPostPaths(envAtLoad('PRD_READONLY_POST_PATHS')) : [],
     scopePatterns: (project.scopeUrlPatterns ?? []).map((p) => ({ kind: p.kind, in: p.in ?? 'url', re: new RegExp(p.pattern) })),
     allowedIds:
       mode === 'prd'
@@ -242,7 +253,35 @@ export function lockContext(context: BrowserContext): () => void {
 }
 
 export function lockBrowser(browser: Browser): () => void {
-  return lockMethods(browser, ['newContext', 'newPage', 'newBrowserCDPSession'], 'browser');
+  // browser.browserType() trả về BrowserType → khóa cả việc tự khởi chạy / kết nối trình duyệt mới (đi vòng chốt chặn).
+  const unlockType = lockMethods(
+    browser.browserType(),
+    ['launch', 'launchPersistentContext', 'launchServer', 'connect', 'connectOverCDP'],
+    'browserType',
+  );
+  const unlockBrowser = lockMethods(browser, ['newContext', 'newPage', 'newBrowserCDPSession'], 'browser');
+  return () => {
+    unlockBrowser();
+    unlockType();
+  };
+}
+
+interface PrdCheckedList {
+  project: string;
+  files: { path: string; fp: string }[];
+}
+
+/** PRD: file test đang chạy phải nằm trong danh sách đã qua check-prd-safe và chưa đổi từ lúc kiểm tra. */
+export function assertPrdFileChecked(file: string, listFile: string | undefined, project: string): void {
+  if (!listFile) throw prdReadOnlyError('thiếu danh sách file đã qua kiểm tra an toàn PRD — chạy qua npm run qa -- <project> prd');
+  const list = JSON.parse(fs.readFileSync(listFile, 'utf8')) as PrdCheckedList;
+  if (list.project !== project) throw prdReadOnlyError(`danh sách kiểm tra an toàn là của project ${list.project}`);
+  const rel = path.relative(REPO_ROOT, file).split(path.sep).join('/');
+  const entry = list.files.find((x) => x.path === rel);
+  if (!entry) throw prdReadOnlyError(`file ${rel} chưa qua kiểm tra an toàn PRD (scripts/check-prd-safe.mjs)`);
+  if (fingerprintText(fs.readFileSync(file, 'utf8')) !== entry.fp) {
+    throw prdReadOnlyError(`file ${rel} đã đổi sau khi kiểm tra an toàn PRD`);
+  }
 }
 
 const guards = new WeakMap<BrowserContext, GuardReport>();
@@ -336,7 +375,7 @@ function guardGlobalFetch(mode: TestEnv): void {
   guarded.__qaGuarded = true;
   globalThis.fetch = guarded;
 }
-guardGlobalFetch(getTestEnv());
+guardGlobalFetch(RUN_ENV);
 
 export interface PrdGuard {
   /** Request ghi tới hệ thống / ngoài phạm vi đã bị chặn trong test này. */
@@ -367,13 +406,33 @@ export interface TestData {
   ): Promise<T>;
 }
 
-export const test = base.extend<{ prdGuard: PrdGuard; testData: TestData }>({
+export const test = base.extend<{ prdGuard: PrdGuard; testData: TestData; prdFileCheck: void; guardedContext: void }>({
+  // PRD: chạy trước MỌI test (kể cả setup) — file phải đúng là file đã qua kiểm tra an toàn.
+  prdFileCheck: [
+    async ({}, use, testInfo) => {
+      if (RUN_ENV === 'prd' && envAtLoad('QA_PRD_SELFTEST') !== '1') {
+        assertPrdFileChecked(testInfo.file, envAtLoad('QA_PRD_CHECKED'), projectAtLoadOrThrow().key);
+      }
+      await use();
+    },
+    { auto: true },
+  ],
+  // MỌI test đều đi qua fixture `context` có chốt chặn — test chỉ khai báo `{ browser }` (không dùng page/context)
+  // cũng bị khóa browser.newContext / newPage / browserType().launch… trên PRD.
+  guardedContext: [
+    async ({ context }, use) => {
+      void context;
+      await use();
+    },
+    { auto: true },
+  ],
+
   testData: async ({}, use, testInfo) => {
     const items: { label: string; remove: () => Promise<unknown> }[] = [];
     await use({
       create: async (kind, label, fn) => {
-        if (getTestEnv() === 'prd') throw prdReadOnlyError(`tạo dữ liệu test trên PRD (${kind}: ${label})`);
-        const allowed = (loadProject() as unknown as ProjectGuardFields).devTestData?.kinds ?? [];
+        if (RUN_ENV === 'prd') throw prdReadOnlyError(`tạo dữ liệu test trên PRD (${kind}: ${label})`);
+        const allowed = (projectAtLoadOrThrow() as unknown as ProjectGuardFields).devTestData?.kinds ?? [];
         if (!allowed.includes(kind)) {
           throw new Error(
             `Loại dữ liệu "${kind}" chưa được QA cho phép tạo/xóa trên DEV (project.json → devTestData.kinds). Không tạo.`,
@@ -398,11 +457,11 @@ export const test = base.extend<{ prdGuard: PrdGuard; testData: TestData }>({
 
   // PRD: chặn service worker — request đi qua service worker không bị route() bắt.
   serviceWorkers: async ({}, use) => {
-    await use(getTestEnv() === 'prd' ? 'block' : 'allow');
+    await use(RUN_ENV === 'prd' ? 'block' : 'allow');
   },
 
   context: async ({ context, browser, serviceWorkers, baseURL }, use, testInfo) => {
-    const mode = getTestEnv();
+    const mode = RUN_ENV;
     const opts = defaultGuardOptions(mode, baseURL);
     if (mode === 'dev') {
       // DEV: chỉ chặn ghi dữ liệu ngoài phạm vi client/salon được phép.
@@ -431,7 +490,7 @@ export const test = base.extend<{ prdGuard: PrdGuard; testData: TestData }>({
 
   prdGuard: async ({ context }, use) => {
     const report = guards.get(context);
-    if (!report || getTestEnv() !== 'prd') {
+    if (!report || RUN_ENV !== 'prd') {
       await use(NOOP_GUARD);
       return;
     }
@@ -453,7 +512,7 @@ export const test = base.extend<{ prdGuard: PrdGuard; testData: TestData }>({
   },
 
   request: async ({ request, baseURL }, use) => {
-    await use(guardRequest(request, defaultGuardOptions(getTestEnv(), baseURL), baseURL));
+    await use(guardRequest(request, defaultGuardOptions(RUN_ENV, baseURL), baseURL));
   },
 });
 

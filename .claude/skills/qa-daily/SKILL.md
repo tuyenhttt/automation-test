@@ -27,7 +27,7 @@ Skill `qa-scan <key>` → danh sách task cha + bước kế tiếp. `projectFil
 
 ## Bước 2 — Phát hiện requirement thay đổi (CLAUDE.md 5.2)
 Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `requirementFp`:
-1. Chụp lại requirement vào `<p>/state/snapshots/<TASK>.requirement.new.md` (cách chụp: `qa-testcase` mục 6; mục `## Spec đã dùng` giữ đúng các mục spec của bản chụp cũ, lấy phiên bản + `fp` hiện tại trong `<p>/spec/manifest.json`) → `node scripts/fingerprint.mjs <file>`.
+1. Chụp lại requirement bằng script (cách lấy dữ liệu: `qa-testcase` mục 6): `node scripts/snapshot.mjs <key> <TASK> --input <p>/state/snapshots/<TASK>.tracker.json --spec-from <p>/state/snapshots/<TASK>.requirement.md --out <p>/state/snapshots/<TASK>.requirement.new.md` (giữ đúng các mục spec của bản chụp cũ, phiên bản + `fp` hiện tại trong `spec/manifest.json`) → `SNAPSHOT_FP`. Chỉ đổi trạng thái / độ ưu tiên trên tracker **không** làm đổi dấu vân tay.
 2. Trùng `requirementFp` → xóa file `.new`, bỏ qua.
 3. Khác → so 2 file:
    - Chỉ thêm comment không liên quan nghiệp vụ (vd. "đã deploy", trao đổi tiến độ) → cập nhật bản chụp + `requirementFp`.
@@ -59,7 +59,7 @@ Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `r
 - Trạng thái tracker lệch (vd. inReviewDev mà test case còn `tc_review`) → **không test**, email "Cần bạn xử lý" (1 lần cho mỗi lần lệch).
 - Đang chờ duyệt kết quả mà tracker đổi trạng thái → email báo "kết quả trong email trước không còn hợp lệ".
 - Project chưa có `tasks["<PREFIX>-SMOKE"]` → `qa-regression smoke <key>` (1 lần, soạn bộ SMOKE chờ QA duyệt). Bộ SMOKE chưa `done` → mọi task đều không thể PASS: nhắc QA duyệt trong email (tối đa 1 lần/ngày).
-- **Ứng viên Regression** (`regressionCandidates` trong `<p>/state/tasks.json`, tối đa **1 lần/ngày/project**): `npm run qa -- <key> dev --run-group CAND-<yyyyMMdd> --label candidate --grep "<ID1>|<ID2>|…"` → `node scripts/test-history.mjs <key> --grep <ID>`: `regressionReady = ĐỦ` → thêm tag `@regression` (CLAUDE.md 12), xóa khỏi ứng viên, ghi email "đã đưa vào Regression"; FAIL / không ổn định → xóa khỏi ứng viên, email `NEED CLARIFICATION` kèm bằng chứng.
+- **Ứng viên Regression** (`regressionCandidates` trong `<p>/state/tasks.json`, tối đa **1 lần/ngày/project**): `npm run qa -- <key> dev --run-group CAND-<yyyyMMdd> --label candidate --grep "(<ID1>|<ID2>|…)(?![0-9])"` → `node scripts/test-history.mjs <key> --grep "^<ID>(?![0-9])"`: `regressionReady = ĐỦ` → thêm tag `@regression` (CLAUDE.md 12), xóa khỏi ứng viên, ghi email "đã đưa vào Regression"; FAIL / không ổn định → xóa khỏi ứng viên, email `NEED CLARIFICATION` kèm bằng chứng.
 - Một task lỗi không được làm dừng cả lượt — ghi lỗi rồi sang task khác.
 - Mỗi task: ghi `lastSeenTracker` (trạng thái tracker lượt này) để phát hiện đổi trạng thái.
 
