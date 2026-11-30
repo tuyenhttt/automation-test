@@ -2,7 +2,7 @@
 // file bảo vệ (scripts/hooks/protected-paths.mjs).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { PROTECTED_GLOBS } from '../hooks/protected-paths.mjs';
@@ -90,7 +90,10 @@ describe('Lớp 1 — PreToolUse: lệnh CÓ THỂ GHI FILE bị hỏi (kể c�
 });
 
 describe('Lớp 1 — lệnh ghi + nhắc tới file bảo vệ → CHẶN CỨNG (deny, mọi chế độ quyền kể cả auto)', () => {
-  const pre = (command, tool = 'Bash') => runHook('pre', { tool_name: tool, tool_use_id: `d-${Math.random()}`, tool_input: { command } }, REPO)?.hookSpecificOutput?.permissionDecision;
+  // Thư mục gốc giả — không để lại trạng thái hook trong logs/ của repo thật.
+  const R = makeRoot('hook-deny');
+  roots.push(R);
+  const pre = (command, tool = 'Bash') => runHook('pre', { tool_name: tool, tool_use_id: `d-${Math.random()}`, tool_input: { command } }, R)?.hookSpecificOutput?.permissionDecision;
   const deny = [
     'echo x > fixtures/test.ts',
     'F=fixtures; echo hi > $F/test.ts',
@@ -102,7 +105,7 @@ describe('Lớp 1 — lệnh ghi + nhắc tới file bảo vệ → CHẶN CỨN
     'node scripts/snapshot.mjs sat SAT-1 --input a.json --out fixtures/test.ts',
     'git checkout -- playwright.config.ts',
     'cp x .claude/settings.json',
-    `cp x ${REPO.split('\\').join('/')}/scripts/lib.mjs`,
+    `cp x ${R.split('\\').join('/')}/scripts/lib.mjs`,
     'rm projects/sat/tests/_guard/prd-guard.spec.ts',
     'python -c "open(\'projects/sat/project.json\',\'w\')"',
   ];
@@ -173,6 +176,17 @@ describe('Lớp 2 — PostToolUse: phát hiện file bảo vệ bị đổi sau 
     assert.ok(ch.some((c) => c.includes('state/runs/old.json')));
     assert.ok(ch.some((c) => c.includes('KNOWN_BUGS.md')));
   });
+  test('trạng thái cũ (> 1 giờ) của lệnh bị chặn được dọn ở lần pre sau; trạng thái mới giữ nguyên', () => {
+    const root = setup();
+    const dir = path.join(root, 'logs', 'hook-state');
+    write(root, 'logs/hook-state/old.json', '{}');
+    write(root, 'logs/hook-state/fresh.json', '{}');
+    const old = (Date.now() - 2 * 3600_000) / 1000;
+    utimesSync(path.join(dir, 'old.json'), old, old);
+    runHook('pre', { tool_name: 'Bash', tool_use_id: 'n1', tool_input: { command: 'git status' } }, root);
+    assert.equal(existsSync(path.join(dir, 'old.json')), false);
+    assert.equal(existsSync(path.join(dir, 'fresh.json')), true);
+  });
   test('hook chạy thật qua stdin như Claude Code gọi (pre → deny; post → block)', () => {
     const root = setup();
     const hook = path.join(REPO, 'scripts', 'hooks', 'protect-files.mjs');
@@ -198,8 +212,8 @@ describe('Cấu hình quyền khớp danh sách file bảo vệ', () => {
     for (const g of PROTECTED_GLOBS) assert.ok(settings.permissions.ask.includes(`Edit(${g})`), `thiếu ask Edit(${g})`);
     for (const g of PROTECTED_GLOBS) assert.ok(!settings.permissions.allow.includes(`Edit(${g})`), `Edit(${g}) không được nằm trong allow`);
   });
-  test('.claude/settings.json: hook PreToolUse + PostToolUse cho Bash|PowerShell gọi protect-files.mjs', () => {
-    for (const ev of ['PreToolUse', 'PostToolUse']) {
+  test('.claude/settings.json: hook PreToolUse + PostToolUse + PostToolUseFailure (lệnh thoát lỗi vẫn được kiểm tra) cho Bash|PowerShell', () => {
+    for (const ev of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure']) {
       const entry = settings.hooks?.[ev]?.find((e) => e.matcher === 'Bash|PowerShell');
       assert.ok(entry, `thiếu hook ${ev}`);
       assert.ok(entry.hooks.some((h) => /protect-files\.mjs" (pre|post)$/.test(h.command)), `${ev} không gọi protect-files.mjs`);

@@ -266,6 +266,15 @@ export function runHook(mode, input, root) {
   const sf = stateFile(root, input);
   if (mode === 'pre') {
     mkdirSync(path.dirname(sf), { recursive: true });
+    // Dọn trạng thái cũ (> 1 giờ) của lệnh bị chặn trước khi chạy — không có bước post tương ứng.
+    for (const n of readdirSync(path.dirname(sf))) {
+      const f = path.join(path.dirname(sf), n);
+      try {
+        if (Date.now() - statSync(f).mtimeMs > 3600_000) rmSync(f, { force: true });
+      } catch {
+        /* phiên khác vừa dọn */
+      }
+    }
     writeFileSync(sf, JSON.stringify({ at: Date.now(), cmd, files: [...snapshotWatched(root)] }));
     const reasons = writeReasons(cmd, { tool, root });
     if (!reasons.length) return null;
