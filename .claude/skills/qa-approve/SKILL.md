@@ -13,6 +13,7 @@ Task: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects/<key
 - Có mã → nhắc lại ngắn **đang duyệt cái gì** (đúng email: phiên bản test case / kết quả + nháp comment + trạng thái sẽ chuyển).
 
 ## Bước 0 — Chặn chạy trùng
+- Task có `qaHold` → QA gõ lệnh = cho làm tiếp (CLAUDE.md mục 2): xóa `qaHold`, `history` `{ at, event: "qaResume", by: "QA", via: "qa-approve" }`, báo QA 1 dòng, làm tiếp bình thường.
 - Xem khóa lượt tự động: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qa-lock.ps1 -Action status` (chỉ đọc). `state = "alive"` và `project` là project này (hoặc khóa kiểu cũ không ghi project) **và** task đang `inFlight.by = "auto"` → báo QA đợi vài phút rồi duyệt lại, dừng. **Không** tự xóa khóa (chỉ `run-daily.ps1` nhận lại khóa sót khi đã xác nhận tiến trình chủ dừng — CLAUDE.md 13).
 - Ghi `inFlight = { step, startedAt, by: "session" }`. Xong → `null`.
 

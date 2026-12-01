@@ -37,6 +37,8 @@ Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `r
 
 ## Bước 3 — Xử lý từng task theo `status` (trạng thái tracker theo vai trò, tên thật trong `project.json`)
 
+**QA tạm dừng task** (`tasks["<TASK>"].qaHold = { at, reason }`, đặt trong phiên chat khi QA yêu cầu): **bỏ qua hẳn** task ở Bước 2 và Bước 3 — không viết / sửa test case, không chạy test, không nhắc email, không báo trạng thái tracker lệch; giữ nguyên `status` và `pendingReview`. Chỉ liệt kê 1 dòng "Đang tạm dừng (QA): <TASK> từ <ngày>" ở mục "Đã làm" của email (không tính là việc chờ QA). Gỡ tạm dừng chỉ trong phiên chat (CLAUDE.md mục 2 — "tiếp tục <TASK>" hoặc `/qa-approve` · `/qa-revise` · `/qa-manual`) → task chạy tiếp từ `status` cũ (kết quả cũ hơn 24 giờ / bản chụp requirement khác → xử lý như CLAUDE.md 2.2, 5.2). Lượt tự động **không** tự gỡ.
+
 | `status` | Tracker | Làm gì | `status` mới |
 |---|---|---|---|
 | (chưa có) | inProgress | `qa-testcase` (tối đa **3 task/lượt/project**, cập nhật gần nhất trước) → email QA | `tc_review` |

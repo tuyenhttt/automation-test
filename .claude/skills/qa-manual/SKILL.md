@@ -13,6 +13,7 @@ Tham số: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects
 - `/qa-manual SAT-897` (không kèm kết quả) → in danh sách case đang chờ test tay kèm các bước, rồi dừng.
 
 ## Làm gì
+0. Task có `qaHold` → xóa `qaHold`, `history` `{ event: "qaResume", via: "qa-manual" }` (CLAUDE.md mục 2), báo QA 1 dòng.
 1. Môi trường theo `status`: `dev_result_review` → `dev`; `prd_result_review` → `prd`. Khác → báo QA chưa tới bước test, dừng.
 2. ID case phải có trong test case, là Manual/Hybrid và **áp dụng môi trường đó** ("Chạy trên DEV/PRD" không phải `Không`); kết quả chỉ nhận `PASS` / `FAIL` / `BLOCKED` (không nhận `NOT APPLICABLE` — muốn bỏ case khỏi môi trường thì `/qa-revise` sửa test case). Sai → báo lại, không ghi.
 3. Lấy dấu vân tay case + phiên bản deploy hiện tại: `node scripts/case-matrix.mjs <key> <TASK> <env> --runs <lastRun.runIds> --json` → `cases[].caseFp`, `deploy.current`. Lưu `manualResults[env][TCxx] = { result, note, at, by: "QA", caseFp, deployVersion: deploy.current, testCaseVersion, runId: lastRun.runId }`. `FAIL` → ghi chú của QA là mô tả bug (nguồn: QA xác nhận).

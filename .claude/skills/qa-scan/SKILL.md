@@ -20,7 +20,7 @@ Với **mỗi project** (`<p>` = `projects/<key>`):
    - `startDate` có giá trị → bỏ task vào inProgress trước ngày đó (trừ task đã có trong state).
    - Task cha ở inReviewDev / inReviewPrd mà **chưa có trong state** → "tạm ngưng".
 4. Thêm các task **đã có trong state** dù tracker đang ở trạng thái khác (để theo dõi).
-5. Mỗi task → đối chiếu bảng ở skill `qa-daily` → bước kế tiếp. Task có `lastSeenTracker` khác trạng thái hiện tại → đánh dấu "tracker đổi trạng thái".
+5. Mỗi task → đối chiếu bảng ở skill `qa-daily` → bước kế tiếp. Task có `qaHold` → bước kế tiếp = "Tạm dừng (QA) từ <ngày> — không xử lý". Task có `lastSeenTracker` khác trạng thái hiện tại → đánh dấu "tracker đổi trạng thái".
 
 ## Kết quả (in ra, mỗi project 1 bảng)
 

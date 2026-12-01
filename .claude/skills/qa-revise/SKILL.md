@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # qa-revise — QA yêu cầu sửa
 
-Tham số: `$ARGUMENTS` (mã task + góp ý) → project theo tiền tố mã task; `<p>` = `projects/<key>`. Trước khi sửa: `inFlight = { step: "revise", startedAt, by: "session" }`; xong → `null`.
+Tham số: `$ARGUMENTS` (mã task + góp ý) → project theo tiền tố mã task; `<p>` = `projects/<key>`. Trước khi sửa: `inFlight = { step: "revise", startedAt, by: "session" }`; xong → `null`. Task có `qaHold` → xóa `qaHold`, `history` `{ event: "qaResume", via: "qa-revise" }` (CLAUDE.md mục 2), báo QA 1 dòng.
 
 | `status` | Làm gì | `status` mới |
 |---|---|---|

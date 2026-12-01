@@ -183,6 +183,7 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `/qa-manual <TASK> TC03 PASS; TC05 FAIL <mô tả>` | Nhập kết quả test tay (`/qa-manual <TASK>` = xem case cần test tay) |
 | `/qa-scan [key]` | Xem nhanh tình hình trên tracker (chỉ đọc) |
 | `/qa-daily [key]` | Chạy tay cả luồng ngay |
+| "tạm dừng <TASK>" · "tiếp tục <TASK>" (nói trong phiên chat) | Tạm dừng 1 task: lượt tự động bỏ qua hẳn (không viết test case, không chạy test, không nhắc email), không đổi tracker · làm tiếp từ đúng bước đang dừng. Gõ `/qa-approve` · `/qa-revise` · `/qa-manual` cho task đang tạm dừng = cũng là "tiếp tục" |
 
 - **`/qa-approve` là một lần duyệt** (QA chốt 2026-11-27): email đã có nguyên văn nội dung sẽ ghi → gõ lệnh = đồng ý.
 - **Chống duyệt nhầm kết quả cũ:** trước khi làm, AI kiểm tra lại trạng thái tracker, requirement, phiên bản test case, lần chạy test, **phiên bản deploy** (nếu hệ thống hỗ trợ), kết quả không quá 24 giờ (DEV và PRD). Có gì khác email → **không ghi tracker**, báo điểm khác, chạy lại nếu cần, **gửi email duyệt lại**. Phiên bản deploy đổi → luôn chạy lại (AI không tự đoán "không ảnh hưởng").
@@ -324,9 +325,9 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `scripts/qa-lock.ps1 -Action status` | Trạng thái khóa lượt chạy tự động |
 | `node scripts/fetch-spec.mjs <key> [--dry-run]` | Lấy / cập nhật spec nghiệp vụ vào `projects/<key>/spec/` (chỉ đọc trang spec; `--dry-run` = chỉ so sánh, không ghi) |
 | `node scripts/deploy-version.mjs <key> <env>` | Đọc phiên bản deploy |
-
 | `node scripts/export-xlsx.mjs <key> <TASK>` | Xuất test case + câu hỏi + kết quả từng lần chạy ra Excel theo mẫu QA → `projects/<key>/test-cases/<TASK>.xlsx` (đính kèm email). `--context` → câu hỏi Project Context còn mở `projects/<key>/context/OPEN_QUESTIONS.xlsx` |
 | `node scripts/send-mail.mjs --subject … --body … [--attach <file.xlsx>]` | Gửi email cho QA (SendGrid), đính kèm Excel; không gửi trùng |
+
 ## 15. Việc còn chờ QA
 
 - [ ] API key SendGrid + xác nhận tên miền `fastboy.net` đã xác thực trên SendGrid.
