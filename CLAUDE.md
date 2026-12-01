@@ -45,6 +45,7 @@ Bước nào cần QA → **luôn gửi email rồi dừng chờ** (kể cả kh
 - Task đã có trong `<p>/state/tasks.json` → không sinh lại test case (trừ khi requirement thay đổi).
 - **Chạy tự động:** máy local, Windows Task Scheduler `QA-Automation-Daily` (`scripts/register-schedule.ps1` → `scripts/run-daily.ps1` → `/qa-daily <key>` cho từng project): 09:00 · 11:00 · 13:30 · 15:30 · 17:00, thứ 2 – thứ 6. Độ ổn định đa project: mục 13.
 - **Thông báo:** email qua SendGrid (`scripts/send-mail.mjs`, `.env.notify`), tiêu đề có mã project; gửi lỗi → `<p>/state/outbox/`, lượt sau gửi lại; không gửi trùng (mục 13).
+- **Email ngắn + Excel đính kèm** (QA chốt 2026-11-30): email chỉ nêu từng việc cần làm + lệnh duyệt; test case, câu hỏi, kết quả từng case nằm trong file Excel theo mẫu QA (`node scripts/export-xlsx.mjs <key> <TASK>` → `<p>/test-cases/<TASK>.xlsx`; câu hỏi Project Context: `--context` → `<p>/context/OPEN_QUESTIONS.xlsx`), đính kèm bằng `send-mail.mjs --attach`. Riêng **nguyên văn nháp comment + trạng thái tracker sẽ chuyển vẫn ghi trong email** (mục 2.1). File `.md` vẫn là bản gốc; sửa trong Excel không được đọc lại — QA trả lời trong phiên chat.
 - **Git:** theo cờ `git.commit` / `git.push` trong `<p>/state/tasks.json` (hiện `false` → chỉ lưu local).
 - **Chống bỏ sót / trùng / thử lại:** skill `qa-daily`.
 

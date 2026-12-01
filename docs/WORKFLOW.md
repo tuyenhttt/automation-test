@@ -171,7 +171,7 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 
 ## 8. Cách duyệt
 
-1. Nhận email `[QA automation][<PREFIX>] <n> việc chờ QA — <ngày giờ>`: có đủ nội dung để duyệt (toàn bộ test case / bảng kết quả + nguyên văn comment sẽ ghi + phiên bản deploy), danh sách case cần test tay, câu hỏi cần trả lời, và **lệnh in sẵn**.
+1. Nhận email `[QA automation][<PREFIX>] <n> việc chờ QA — <ngày giờ>` — **ngắn**: mỗi việc 1–3 dòng (cần làm gì + **lệnh in sẵn**), riêng đề xuất ghi tracker có **nguyên văn comment + trạng thái sẽ chuyển**. Chi tiết nằm trong **file Excel đính kèm** theo mẫu QA: `<TASK>.xlsx` (sheet "Test cases": test case, kết quả từng lần chạy, Final Result, lý do ở cột Note · sheet "Câu hỏi": câu hỏi, khác biệt Spec ↔ Tracker) và `OPEN_QUESTIONS.xlsx` (câu hỏi Project Context). Trả lời trong phiên chat — sửa trong file Excel không được AI đọc lại.
 2. Mở Claude Code trong thư mục repo `automation-test`, gõ lệnh:
 
 | Lệnh | Dùng khi |
@@ -325,6 +325,8 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `node scripts/fetch-spec.mjs <key> [--dry-run]` | Lấy / cập nhật spec nghiệp vụ vào `projects/<key>/spec/` (chỉ đọc trang spec; `--dry-run` = chỉ so sánh, không ghi) |
 | `node scripts/deploy-version.mjs <key> <env>` | Đọc phiên bản deploy |
 
+| `node scripts/export-xlsx.mjs <key> <TASK>` | Xuất test case + câu hỏi + kết quả từng lần chạy ra Excel theo mẫu QA → `projects/<key>/test-cases/<TASK>.xlsx` (đính kèm email). `--context` → câu hỏi Project Context còn mở `projects/<key>/context/OPEN_QUESTIONS.xlsx` |
+| `node scripts/send-mail.mjs --subject … --body … [--attach <file.xlsx>]` | Gửi email cho QA (SendGrid), đính kèm Excel; không gửi trùng |
 ## 15. Việc còn chờ QA
 
 - [ ] API key SendGrid + xác nhận tên miền `fastboy.net` đã xác thực trên SendGrid.

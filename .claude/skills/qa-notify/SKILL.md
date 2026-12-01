@@ -14,8 +14,12 @@ Project: `$ARGUMENTS`; `<p>` = `projects/<key>`.
 
 ## Cách gửi (chống trùng — CLAUDE.md 13)
 1. Ghi nội dung vào **file mới** `<p>/state/outbox/<yyyyMMdd-HHmmss>-<loại>.md` (`<loại>` = `daily` · `<TASK>` · `config-error-<fp>`). Không ghi đè file đã có.
-2. `node scripts/send-mail.mjs --subject "<tiêu đề>" --body <file>` (thử không gửi thật: thêm `--sandbox`).
-3. Kết quả:
+2. **Xuất Excel đính kèm** (QA chốt 2026-11-30 — chi tiết nằm trong file, email chỉ tóm tắt):
+   - Mỗi task có test case / kết quả trong email → `node scripts/export-xlsx.mjs <key> <TASK>` → `<p>/test-cases/<TASK>.xlsx` (sheet "Test cases" theo mẫu QA + cột kết quả các lần chạy; sheet "Câu hỏi": câu hỏi `[CẦN XÁC NHẬN]`, khác biệt Spec ↔ Tracker, Expected lấy từ comment).
+   - Có câu hỏi Project Context còn mở được nhắc trong email → `node scripts/export-xlsx.mjs <key> --context` → `<p>/context/OPEN_QUESTIONS.xlsx`.
+   - Xuất lỗi → vẫn gửi email, ghi "chưa xuất được file Excel — xem `<p>/test-cases/<TASK>.md`".
+3. `node scripts/send-mail.mjs --subject "<tiêu đề>" --body <file> --attach <xlsx> [--attach <xlsx> …]` (thử không gửi thật: thêm `--sandbox`). Chỉ đính kèm `.xlsx` vừa xuất.
+4. Kết quả:
    - Thành công (mã 0; script ghi dấu `<file>.sent.json`) → `<p>/state/tasks.json`: `lastNotify: { at, file, sent: true }`, xóa file khỏi `pendingNotify`.
    - In "ĐÃ GỬI TRƯỚC ĐÓ" → email này đã gửi (lượt trước bị ngắt trước khi kịp ghi state) → chỉ cập nhật state, **không** soạn lại.
    - Mỗi việc chờ duyệt trong email → lưu `tasks["<TASK>"].pendingReview`: `{ kind: "testcase" | "dev_result" | "prd_result", sentAt, emailFile, trackerStatus, requirementFp, testCaseFp, testCaseVersion, runId, resultFp, deployVersion, deploySupported, proposal, remindedAt }` (để `qa-approve` đối chiếu).
@@ -26,10 +30,42 @@ Project: `$ARGUMENTS`; `<p>` = `projects/<key>`.
 ## Nội dung
 **Tiêu đề:** `[QA automation][<PREFIX>] <n> việc chờ QA — <yyyy-mm-dd HH:mm>` (vd. `[QA automation][SAT] 2 việc chờ QA — 2026-11-28 09:05`)
 
-**Thân email** (văn bản thường, dễ đọc trên điện thoại):
-1. **Việc chờ bạn duyệt** — mỗi task 1 mục:
-   - Mã + tiêu đề + link tracker.
-   - **Dán đủ nội dung để duyệt ngay trên email** (QA có thể đọc trên điện thoại, không mở được file trên máy):
+**Thân email — NGẮN** (QA chốt 2026-11-30: email chỉ nêu từng phần cần làm gì; chi tiết nằm trong file Excel đính kèm). Văn bản thường, mỗi việc 1–3 dòng, **không** dán test case / bảng kết quả / danh sách câu hỏi:
+
+```
+Chào QA, có <n> việc cần bạn:
+
+1. CẦN DUYỆT
+- <TASK> <tiêu đề ngắn> — duyệt test case v<n> (<x> case, <y> câu hỏi, <z> khác spec). File: <TASK>.xlsx
+  → /qa-approve <TASK>  hoặc  /qa-revise <TASK> <góp ý / trả lời câu hỏi theo số>
+- <TASK> — kết quả DEV: <PASS|FAIL|…> (<x>/<y> case PASS). File: <TASK>.xlsx
+  Đề xuất: comment + chuyển "<trạng thái>". Comment sẽ ghi:
+  "<nguyên văn nháp comment>"
+  → /qa-approve <TASK>  hoặc  /qa-revise <TASK> <góp ý>
+- <TASK> — cần test tay <n> case (TC03, TC05). File: <TASK>.xlsx
+  → /qa-manual <TASK> TC03 PASS; TC05 FAIL <mô tả>
+
+2. SPEC THAY ĐỔI — V2.35 → V2.36: <mục đổi>. Ảnh hưởng <TASK>.
+  → /qa-revise <TASK> cập nhật theo spec …  hoặc  /qa-revise <TASK> giữ nguyên test case
+
+3. CẦN BẠN XỬ LÝ — <1 dòng / việc: vấn đề + việc cần làm>
+
+4. ĐÃ LÀM — <1 dòng tổng, vd. viết test case SAT-913, chạy DEV SAT-920>
+
+(Duyệt trong phiên chat Claude Code của repo automation-test. Gửi lúc <giờ>; nội dung đổi sau email → AI yêu cầu duyệt lại.)
+```
+
+Quy tắc email ngắn:
+- Mục nào không có → bỏ hẳn. Chỉ 1 việc → không cần đánh số.
+- **Vẫn giữ trong email:** nguyên văn nháp comment + trạng thái tracker sẽ chuyển — vì `/qa-approve` = đồng ý đúng nội dung email (CLAUDE.md 2.1, 2026-11-27).
+- Mọi chi tiết khác → **file Excel** (`export-xlsx.mjs`). Lỗi Smoke / Regression, test không ổn định, dữ liệu chưa dọn chưa có trong Excel → mỗi việc 1 dòng ở "CẦN BẠN XỬ LÝ".
+- Câu hỏi Project Context còn mở → đính kèm `OPEN_QUESTIONS.xlsx`, email chỉ ghi số câu còn mở.
+- Vẫn lưu `pendingReview` (mục "Cách gửi") để `qa-approve` đối chiếu.
+
+**Những gì phải có trong file Excel / email** (danh sách kiểm tra khi soạn — không dán vào email):
+1. **Việc chờ bạn duyệt** — mỗi task:
+   - Mã + tiêu đề ngắn (email) — link tracker để trong file `.md`, không cần trong email.
+   - Nội dung cần để duyệt (trong Excel; email chỉ tóm tắt số lượng):
      - Test case: phiên bản (`v<n>`; bản sửa → **phần đã đổi** trước), tổng quan Automation/Manual/Hybrid · P0–P3 · số case không áp dụng DEV/PRD, câu hỏi `[CẦN XÁC NHẬN]` (kể cả **mâu thuẫn với Project Context**) lên đầu, **Expected lấy từ comment tracker** (QA duyệt test case = đồng ý dùng để test), rồi **toàn bộ** `<p>/test-cases/<TASK>.md`.
      - Requirement thay đổi: tóm tắt phần đã đổi + test case đã cập nhật.
      - Test case có **khác biệt Spec ↔ Tracker**: dán bảng "Khác biệt Spec ↔ Tracker" lên đầu (QA quyết bên nào đúng bằng `/qa-revise`).
@@ -47,4 +83,4 @@ Project: `$ARGUMENTS`; `<p>` = `projects/<key>`.
 6. **Thông báo lượt trước chưa gửi được** (nếu có).
 
 ## Bảo mật
-Không mật khẩu/token/cookie/API key, không email tài khoản test, không đính kèm report/trace/video/`playwright/.auth`.
+Không mật khẩu/token/cookie/API key, không email tài khoản test, không đính kèm report/trace/video/`playwright/.auth`. Chỉ đính kèm `.xlsx` do `export-xlsx.mjs` xuất (`send-mail.mjs` từ chối mọi file khác). Kết quả trong Excel chỉ lấy từ `.matrix.json` (`case-matrix.mjs`) — chưa có thì "Untested".

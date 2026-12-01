@@ -26,5 +26,9 @@ node_modules/
 /projects/*/state/*.broken-*
 /projects/*/state/runs/*.tmp
 
+# File Excel xuất để đính kèm email (scripts/export-xlsx.mjs) — bản gốc là .md, KHÔNG commit
+/projects/*/test-cases/*.xlsx
+/projects/*/context/OPEN_QUESTIONS.xlsx
+
 # Bộ test kiểm chứng workflow (npm run qa:wftest) — thư mục tạm
 /.wftest/

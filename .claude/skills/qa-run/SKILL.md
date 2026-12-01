@@ -58,6 +58,7 @@ node scripts/case-matrix.mjs <key> <TASK> <env> --runs <id1,id2,…> --classify 
 
 ## 5. Báo cáo (CLAUDE.md mục 10)
 Ghi `<p>/state/results/<TASK>-<env>-<runId>.md`: bảng mục 10 (kèm phiên bản deploy, số `NOT APPLICABLE`, phân loại Regression, test không ổn định, dữ liệu chưa dọn) + case cần QA test tay kèm các bước + nháp comment. `node scripts/fingerprint.mjs <file>` → `resultFp`.
+Sau đó **xuất Excel cho QA**: `node scripts/export-xlsx.mjs <key> <TASK>` → `<p>/test-cases/<TASK>.xlsx` có thêm 1 cột kết quả cho lần chạy này (lấy từ `.matrix.json`; Final Result = lần chạy mới nhất, lý do case không PASS ở cột Note). Email (`qa-notify`) chỉ tóm tắt + đính kèm file này.
 
 ## 6. Đề xuất tracker (nháp — chờ QA duyệt qua `qa-approve`)
 | Kết quả task | Đề xuất |

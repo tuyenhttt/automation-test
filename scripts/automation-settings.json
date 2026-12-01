@@ -19,6 +19,8 @@
       "PowerShell(node scripts/fingerprint.mjs *)",
       "Bash(node scripts/fetch-spec.mjs *)",
       "PowerShell(node scripts/fetch-spec.mjs *)",
+      "Bash(node scripts/export-xlsx.mjs *)",
+      "PowerShell(node scripts/export-xlsx.mjs *)",
       "Bash(node scripts/check-prd-safe.mjs *)",
       "PowerShell(node scripts/check-prd-safe.mjs *)",
       "Bash(node scripts/test-history.mjs *)",

@@ -3,6 +3,8 @@
 // Cách dùng:
 //   node scripts/send-mail.mjs --subject "<tiêu đề>" --body <file nội dung .md>
 //   node scripts/send-mail.mjs --subject "Thử" --body <file> --sandbox   ← giả lập: SendGrid chỉ kiểm tra, KHÔNG gửi thật
+//   node scripts/send-mail.mjs --subject "..." --body <file> --attach projects/sat/test-cases/SAT-913.xlsx [--attach ...]
+//        (chỉ nhận .xlsx do export-xlsx.mjs xuất)
 //
 // Cấu hình trong .env.notify (KHÔNG commit, KHÔNG in ra):
 //   SENDGRID_API_KEY=...        key chỉ cần quyền "Mail Send"
@@ -15,7 +17,7 @@
 // Chống gửi trùng: gửi thật thành công → ghi dấu <file nội dung>.sent.json. File đã có dấu → KHÔNG gửi lại
 // (in "ĐÃ GỬI TRƯỚC ĐÓ", mã 0) — kể cả khi tiến trình bị ngắt trước lúc qa-notify kịp cập nhật state.
 // Gửi lại có chủ đích (QA yêu cầu): thêm --force.
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -34,7 +36,19 @@ const { values } = parseArgs({
     body: { type: 'string' },
     sandbox: { type: 'boolean', default: false },
     force: { type: 'boolean', default: false },
+    attach: { type: 'string', multiple: true, default: [] },
   },
+});
+// Đính kèm: --attach <file> (lặp lại cho nhiều file). CHỈ nhận file Excel do scripts/export-xlsx.mjs xuất:
+// projects/<key>/test-cases/<TASK>.xlsx và projects/<key>/context/OPEN_QUESTIONS.xlsx — không bao giờ report, trace,
+// video, playwright/.auth, .env, state.
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const ATTACH_RE = /^projects\/[a-z0-9-]+\/(test-cases\/[A-Z][A-Z0-9]*-(\d+|SMOKE)|context\/OPEN_QUESTIONS)\.xlsx$/;
+const attachments = values.attach.map((f) => {
+  const rel = path.relative(repo, path.resolve(f)).split(path.sep).join('/');
+  if (!ATTACH_RE.test(rel)) fail(`Chỉ đính kèm file Excel do export-xlsx.mjs xuất (projects/<key>/test-cases/<TASK>.xlsx, projects/<key>/context/OPEN_QUESTIONS.xlsx): ${f}`, 2);
+  if (!existsSync(path.join(repo, rel))) fail(`Không thấy file đính kèm: ${f}`, 2);
+  return { content: readFileSync(path.join(repo, rel)).toString('base64'), filename: path.basename(rel), type: XLSX_TYPE, disposition: 'attachment' };
 });
 if (!values.subject || !values.body) {
   fail('Thiếu --subject hoặc --body. Xem hướng dẫn ở đầu file scripts/send-mail.mjs.', 2);
@@ -44,6 +58,20 @@ const sentMarker = `${values.body}.sent.json`;
 if (existsSync(sentMarker) && !values.force && !values.sandbox) {
   const prev = JSON.parse(readFileSync(sentMarker, 'utf8'));
   console.log(`✅ ĐÃ GỬI TRƯỚC ĐÓ lúc ${prev.at} — không gửi lại (thêm --force nếu thật sự cần gửi lại).`);
+  process.exit(0);
+}
+// Chế độ GHI LẠI — chỉ cho bộ kiểm thử workflow: QA_MAIL_CAPTURE_DIR=<thư mục> → không gọi mạng, không cần .env.notify,
+// ghi email ra file JSON + ghi dấu đã gửi như gửi thật. Chỉ chạy được khi repo nằm trong thư mục .wftest/
+// (bản sao dựng bởi scripts/wftest) → repo thật không thể vô tình "nuốt" email.
+if (process.env.QA_MAIL_CAPTURE_DIR) {
+  if (!repo.split(path.sep).includes('.wftest')) fail('QA_MAIL_CAPTURE_DIR chỉ dùng trong bộ kiểm thử workflow (.wftest/).', 2);
+  const dir = path.resolve(process.env.QA_MAIL_CAPTURE_DIR);
+  mkdirSync(dir, { recursive: true });
+  const at = new Date().toISOString();
+  const rec = { at, subject: values.subject, body: path.relative(repo, path.resolve(values.body)).split(path.sep).join('/'), text: readFileSync(values.body, 'utf8'), attachments: attachments.map((a) => a.filename), sandbox: values.sandbox };
+  writeFileSync(path.join(dir, `${at.replace(/[:.]/g, '-')}-${process.pid}.json`), `${JSON.stringify(rec, null, 2)}\n`, 'utf8');
+  if (!values.sandbox) writeFileSync(sentMarker, `${JSON.stringify({ at, subject: values.subject, status: 'captured', recipients: 0 })}\n`, 'utf8');
+  console.log(`✅ [GHI LẠI] email "${values.subject}" (${attachments.length} file đính kèm) — không gửi qua mạng.`);
   process.exit(0);
 }
 if (!existsSync(envFile)) fail('Thiếu file .env.notify', 2);
@@ -75,6 +103,7 @@ const payload = {
     { type: 'text/plain', value: text },
     { type: 'text/html', value: html },
   ],
+  ...(attachments.length ? { attachments } : {}),
   mail_settings: { sandbox_mode: { enable: sandbox } },
   tracking_settings: { click_tracking: { enable: false } },
 };

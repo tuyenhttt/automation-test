@@ -101,5 +101,6 @@ Không áp dụng DEV: n case · Không áp dụng PRD: n case (PRD áp dụng: 
    - `node scripts/snapshot.mjs <key> <TASK> --input <p>/state/snapshots/<TASK>.tracker.json --spec <id mục spec đã dùng, cách nhau dấu phẩy>` → ghi `<p>/state/snapshots/<TASK>.requirement.md` (gồm mục `## Spec đã dùng`: `<id> · <tiêu đề> · <phiên bản mục> · fp <fp>` lấy từ `spec/manifest.json`) và in `SNAPSHOT_FP=<fp>` = `requirementFp`.
 2. `node scripts/fingerprint.mjs <p>/test-cases/<TASK>.md` → `testCaseFp`.
 3. `<p>/state/tasks.json` → `tasks["<TASK>"]`: `status: "tc_review"`, `title`, `url`, `modules`, `testCaseFile`, `testCaseVersion`, `requirementFp`, `testCaseFp`, `updatedAt`, `history`.
-4. **Git:** chỉ khi `git.commit = true` (hiện `false` → không commit).
-5. Trả về (để đưa vào email): số case theo Method/Priority, số câu hỏi `[CẦN XÁC NHẬN]`, **số khác biệt Spec ↔ Tracker (kèm bảng)**, tóm tắt 3–5 dòng, phần đã đổi (nếu là bản sửa).
+4. **Xuất Excel cho QA** (QA chốt 2026-11-30): `node scripts/export-xlsx.mjs <key> <TASK>` → `<p>/test-cases/<TASK>.xlsx` (sheet "Test cases" theo mẫu QA + sheet "Câu hỏi"). File `.md` vẫn là bản gốc; `.xlsx` chỉ để đính kèm email (`qa-notify`). Xuất lỗi → ghi nhận, vẫn đi tiếp.
+5. **Git:** chỉ khi `git.commit = true` (hiện `false` → không commit).
+6. Trả về (để đưa vào email — email chỉ tóm tắt, chi tiết trong `.xlsx`): số case theo Method/Priority, số câu hỏi `[CẦN XÁC NHẬN]`, **số khác biệt Spec ↔ Tracker (kèm bảng)**, tóm tắt 3–5 dòng, phần đã đổi (nếu là bản sửa).
