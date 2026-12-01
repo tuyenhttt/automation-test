@@ -42,7 +42,21 @@ export function deployStatus(run) {
   return d.before !== d.after ? 'changed' : 'same';
 }
 
-export function stability(runs, { env, filter, minStreak = 3 } = {}) {
+/** QA xác nhận đã sửa nguyên nhân không ổn định (tasks.json → flakyFixes, ghi bằng qa-state.mjs flaky-fixed). */
+export function loadFlakyFixes(stateFile) {
+  try {
+    return JSON.parse(readFileSync(stateFile, 'utf8')).flakyFixes ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Độ ổn định từng test. `fixes` (QA chốt 2026-11-30, C1): test có xác nhận "đã sửa" → bằng chứng không ổn định chỉ
+ * tính trên các lần chạy CÙNG phiên bản file test + phụ thuộc (specFp + depsFp) với lúc xác nhận; bằng chứng của
+ * phiên bản cũ vẫn giữ trong `historicalEvidence` (không xóa lịch sử). Phiên bản không đổi → bằng chứng cũ vẫn tính.
+ */
+export function stability(runs, { env, filter, minStreak = 3, fixes = [] } = {}) {
   const byTest = new Map();
   for (const run of runs) {
     if (env && run.env !== env) continue;
@@ -58,6 +72,7 @@ export function stability(runs, { env, filter, minStreak = 3 } = {}) {
         label: run.label,
         deploy: run.deploy?.supported ? run.deploy.before : null,
         specFp: t.specFp,
+        depsFp: t.depsFp ?? null,
         pass: passed(t),
         fail: failed(t),
         pwFlaky: t.outcome === 'flaky',
@@ -66,11 +81,11 @@ export function stability(runs, { env, filter, minStreak = 3 } = {}) {
     }
   }
   const out = [];
-  for (const s of byTest.values()) {
+  const flakyEvidence = (results) => {
     const evidence = [];
-    if (s.results.some((r) => r.pwFlaky)) evidence.push('Playwright báo flaky');
+    if (results.some((r) => r.pwFlaky)) evidence.push('Playwright báo flaky');
     const groups = new Map();
-    for (const r of s.results) {
+    for (const r of results) {
       const keys = [];
       if (r.group) keys.push(`group:${r.env}:${r.group}:${r.specFp}`);
       if (r.deploy) keys.push(`deploy:${r.env}:${r.deploy}:${r.specFp}`);
@@ -82,6 +97,12 @@ export function stability(runs, { env, filter, minStreak = 3 } = {}) {
       }
     }
     for (const [g, c] of groups) if (c.pass && c.fail) evidence.push(`vừa PASS vừa FAIL (${g.split(':')[0]} ${g.split(':')[2]})`);
+    return evidence;
+  };
+  for (const s of byTest.values()) {
+    const fix = fixes.filter((f) => f.test === s.key).at(-1);
+    const allEvidence = flakyEvidence(s.results);
+    const evidence = fix ? flakyEvidence(s.results.filter((r) => r.specFp === fix.specFp && r.depsFp === fix.depsFp)) : allEvidence;
     let streak = 0;
     for (let i = s.results.length - 1; i >= 0 && s.results[i].pass; i -= 1) streak += 1;
     const last = s.results.at(-1);
@@ -116,6 +137,8 @@ export function stability(runs, { env, filter, minStreak = 3 } = {}) {
       independentStreak,
       flaky: evidence.length > 0,
       evidence: [...new Set(evidence)],
+      historicalEvidence: fix ? [...new Set(allEvidence)] : [],
+      flakyFixedAt: fix?.at ?? null,
       // Điều kiện độ ổn định để vào Regression (QA chốt 2026-11-30): ≥ minStreak lần chạy độc lập liên tiếp PASS, không flaky.
       regressionReady: independentStreak >= minStreak && evidence.length === 0,
     });
@@ -151,9 +174,9 @@ export function loadKnownBugs(knownBugsFile) {
  * Trả về [{ test, class, baseline, knownBug, error, tags, skipKind }] — class: PASS · NEW_FAIL · KNOWN_BUG ·
  * OLD_FAIL_UNCONFIRMED · KNOWN_BUG_PASSED · FLAKY · SKIPPED.
  */
-export function compareRun(run, runs, { baseline, knownBugs }) {
+export function compareRun(run, runs, { baseline, knownBugs, fixes = [] }) {
   const known = knownBugs.filter((b) => b.status !== 'closed' && b.status !== 'đã sửa');
-  const stab = new Map(stability(runs).map((s) => [s.key, s]));
+  const stab = new Map(stability(runs, { fixes }).map((s) => [s.key, s]));
   const rows = [];
   for (const t of run.tests ?? []) {
     if (isSetup(t)) continue;

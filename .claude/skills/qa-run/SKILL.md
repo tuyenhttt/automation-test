@@ -72,5 +72,5 @@ Sau đó **xuất Excel cho QA**: `node scripts/export-xlsx.mjs <key> <TASK>` �
 Nháp comment theo mẫu trong `qa-tracker` (có dòng `Mã duyệt: <TASK>-<env>-<runId>`). Tên trạng thái thật lấy từ `<p>/project.json` → `tracker.statuses`.
 
 ## 7. Lưu state
-`tasks["<TASK>"]`: `status: "dev_result_review"` | `"prd_result_review"`, `lastRun: { env, runId, group, runIds: [..], at, result, counts, resultFile, resultFp, matrixFile, classifyFile, noRegressionTests, deployVersion, deploySupported, deployStatus }`, `proposal: { result, action, targetStatus, commentDraft, reviewCode }`, `history`. `result` / `proposal` lấy từ `case-matrix.mjs`.
+`tasks["<TASK>"]` (Edit): `lastRun: { env, runId, group, runIds: [..], at, result, counts, resultFile, resultFp, matrixFile, classifyFile, noRegressionTests, deployVersion, deploySupported, deployStatus }`, `proposal: { result, action, targetStatus, commentDraft, reviewCode }`, `history`. `result` / `proposal` lấy từ `case-matrix.mjs`. Rồi `node scripts/qa-state.mjs <key> end <TASK> --status dev_result_review | prd_result_review` (không sửa tay `status`).
 Chỉ `BLOCKED` vì môi trường (không có FAIL) → giữ status cũ, lượt sau chạy lại (không tính `attempts`).

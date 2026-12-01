@@ -180,13 +180,16 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `/qa-approve <TASK>` | Duyệt → AI làm tiếp ngay (cũng dùng để thử lại task bị dừng vì lỗi, hoặc chạy lại PRD sau khi Dev sửa) |
 | `/qa-revise <TASK> <góp ý>` | Sửa / bổ sung test case, trả lời câu hỏi (kể cả chọn Spec hay Tracker khi khác nhau), xác nhận lỗi Regression (liên quan / bug đã biết), đổi phân loại lỗi hoặc nội dung comment |
 | `/qa-revise <TASK> cập nhật theo spec <…>` · `/qa-revise <TASK> giữ nguyên test case` | Khi email báo spec đổi ảnh hưởng task: sửa test case theo spec mới (duyệt lại) · hoặc giữ test case hiện tại |
+| `/qa-revise <TASK> chạy lại` | Bỏ kết quả đang chờ duyệt (vd. `NOT TESTED` do lỗi script đã sửa / môi trường đã ổn), chạy lại ngay nếu tracker đúng trạng thái. Lịch sử giữ nguyên |
+| `/qa-revise <TASK> đã sửa flaky <ID>` | Xác nhận đã sửa nguyên nhân test không ổn định → từ phiên bản file test + Page Object hiện tại mới xét lại; lịch sử cũ giữ nguyên |
+| `/qa-revise <PREFIX>-SMOKE <góp ý>` | Sửa bộ Smoke đã duyệt — các task vẫn dùng bản đã duyệt cho tới khi bản mới xong |
 | `/qa-manual <TASK> TC03 PASS; TC05 FAIL <mô tả>` | Nhập kết quả test tay (`/qa-manual <TASK>` = xem case cần test tay) |
 | `/qa-scan [key]` | Xem nhanh tình hình trên tracker (chỉ đọc) |
 | `/qa-daily [key]` | Chạy tay cả luồng ngay |
-| "tạm dừng <TASK>" · "tiếp tục <TASK>" (nói trong phiên chat) | Tạm dừng 1 task: lượt tự động bỏ qua hẳn (không viết test case, không chạy test, không nhắc email), không đổi tracker · làm tiếp từ đúng bước đang dừng. Gõ `/qa-approve` · `/qa-revise` · `/qa-manual` cho task đang tạm dừng = cũng là "tiếp tục" |
+| "tạm dừng <TASK>" · "tiếp tục <TASK>" (nói trong phiên chat) | Tạm dừng 1 task: lượt tự động bỏ qua hẳn (không viết test case, không chạy test, không nhắc email), không đổi tracker · làm tiếp từ đúng bước đang dừng. **Chỉ** "tiếp tục <TASK>" mới gỡ tạm dừng — `/qa-approve` · `/qa-revise` · `/qa-manual` cho task đang tạm dừng sẽ bị từ chối |
 
 - **`/qa-approve` là một lần duyệt** (QA chốt 2026-11-27): email đã có nguyên văn nội dung sẽ ghi → gõ lệnh = đồng ý.
-- **Chống duyệt nhầm kết quả cũ:** trước khi làm, AI kiểm tra lại trạng thái tracker, requirement, phiên bản test case, lần chạy test, **phiên bản deploy** (nếu hệ thống hỗ trợ), kết quả không quá 24 giờ (DEV và PRD). Có gì khác email → **không ghi tracker**, báo điểm khác, chạy lại nếu cần, **gửi email duyệt lại**. Phiên bản deploy đổi → luôn chạy lại (AI không tự đoán "không ảnh hưởng").
+- **Chống duyệt nhầm kết quả cũ:** trước khi làm, script `approve-check.mjs` kiểm tra lại trạng thái tracker, requirement, phiên bản test case, lần chạy test, **phiên bản deploy** (nếu hệ thống hỗ trợ), kết quả không quá 24 giờ (DEV và PRD). Có gì khác email → **không ghi tracker**, báo điểm khác, chạy lại nếu cần, **gửi email duyệt lại**. Phiên bản deploy đổi → luôn chạy lại (AI không tự đoán "không ảnh hưởng").
 - Bước sau lại cần duyệt → AI **vẫn gửi email**. Không duyệt qua comment tracker.
 
 ## 9. Project Context (`projects/<key>/context/`)
@@ -325,6 +328,9 @@ Mỗi case có: ID · Mục tiêu · Điều kiện tiên quyết · Các bướ
 | `scripts/qa-lock.ps1 -Action status` | Trạng thái khóa lượt chạy tự động |
 | `node scripts/fetch-spec.mjs <key> [--dry-run]` | Lấy / cập nhật spec nghiệp vụ vào `projects/<key>/spec/` (chỉ đọc trang spec; `--dry-run` = chỉ so sánh, không ghi) |
 | `node scripts/deploy-version.mjs <key> <env>` | Đọc phiên bản deploy |
+| `node scripts/qa-state.mjs <key> show <TASK>` | Xem state 1 task (state chỉ ghi qua script này: bước đang làm, trạng thái, việc chờ duyệt, tạm dừng…) |
+| `node scripts/approve-check.mjs <key> <TASK>` | Kiểm tra việc chờ duyệt còn khớp email không (dùng trong `/qa-approve`) |
+| `node scripts/outbox-status.mjs <key>` | Email nào chưa gửi được, state có trỏ tới email chưa gửi không |
 | `node scripts/export-xlsx.mjs <key> <TASK>` | Xuất test case + câu hỏi + kết quả từng lần chạy ra Excel theo mẫu QA → `projects/<key>/test-cases/<TASK>.xlsx` (đính kèm email). `--context` → câu hỏi Project Context còn mở `projects/<key>/context/OPEN_QUESTIONS.xlsx` |
 | `node scripts/send-mail.mjs --subject … --body … [--attach <file.xlsx>]` | Gửi email cho QA (SendGrid), đính kèm Excel; không gửi trùng |
 

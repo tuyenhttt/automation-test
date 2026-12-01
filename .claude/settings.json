@@ -24,6 +24,8 @@
       "PowerShell(npm run qa:lint *)",
       "Bash(npm run qa:wftest*)",
       "PowerShell(npm run qa:wftest*)",
+      "Bash(npm run qa:tsc*)",
+      "PowerShell(npm run qa:tsc*)",
       "Bash(node scripts/send-mail.mjs *)",
       "PowerShell(node scripts/send-mail.mjs *)",
       "Bash(node scripts/fingerprint.mjs *)",
@@ -44,7 +46,18 @@
       "PowerShell(node scripts/snapshot.mjs *)",
       "Bash(node scripts/script-lint.mjs *)",
       "PowerShell(node scripts/script-lint.mjs *)",
+      "Bash(node scripts/qa-state.mjs *)",
+      "PowerShell(node scripts/qa-state.mjs *)",
+      "Bash(node scripts/approve-check.mjs *)",
+      "PowerShell(node scripts/approve-check.mjs *)",
+      "Bash(node scripts/outbox-status.mjs *)",
+      "PowerShell(node scripts/outbox-status.mjs *)",
+      "Bash(node scripts/tracker-fixture.mjs *)",
+      "PowerShell(node scripts/tracker-fixture.mjs *)",
+      "Bash(node scripts/export-xlsx.mjs *)",
+      "PowerShell(node scripts/export-xlsx.mjs *)",
       "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qa-lock.ps1 -Action status)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qa-lock.ps1 -Action status)",
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
@@ -89,6 +102,12 @@
       "Edit(scripts/deploy-version.mjs)",
       "Edit(scripts/fingerprint.mjs)",
       "Edit(scripts/check-projects.mjs)",
+      "Edit(scripts/qa-state.mjs)",
+      "Edit(scripts/approve-check.mjs)",
+      "Edit(scripts/outbox-status.mjs)",
+      "Edit(scripts/test-version.mjs)",
+      "Edit(scripts/tracker-fixture.mjs)",
+      "Edit(scripts/spec-guard.mjs)",
       "Edit(scripts/reporters/**)",
       "Edit(scripts/send-mail.mjs)",
       "Edit(scripts/auth.mjs)",
@@ -143,6 +162,16 @@
     "PostToolUse": [
       {
         "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/protect-files.mjs\" post",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

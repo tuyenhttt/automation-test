@@ -13,6 +13,7 @@ Project: `$ARGUMENTS`; `<p>` = `projects/<key>`.
 - Người nhận, người gửi, API key nằm trong `.env.notify` — **không đọc, không in** file này; script tự đọc.
 
 ## Cách gửi (chống trùng — CLAUDE.md 13)
+0. **Đối soát trước** (E1): `node scripts/outbox-status.mjs <key>` → `unsent` = email lượt trước chưa gửi được → gửi lại **đúng file đó** (bước 3); `problems` (state trỏ tới email chưa gửi / không còn) → ghi 1 dòng ở "Cần bạn xử lý".
 1. Ghi nội dung vào **file mới** `<p>/state/outbox/<yyyyMMdd-HHmmss>-<loại>.md` (`<loại>` = `daily` · `<TASK>` · `config-error-<fp>`). Không ghi đè file đã có.
 2. **Xuất Excel đính kèm** (QA chốt 2026-11-30 — chi tiết nằm trong file, email chỉ tóm tắt):
    - Mỗi task có test case / kết quả trong email → `node scripts/export-xlsx.mjs <key> <TASK>` → `<p>/test-cases/<TASK>.xlsx` (sheet "Test cases" theo mẫu QA + cột kết quả các lần chạy; sheet "Câu hỏi": câu hỏi `[CẦN XÁC NHẬN]`, khác biệt Spec ↔ Tracker, Expected lấy từ comment).
@@ -22,7 +23,7 @@ Project: `$ARGUMENTS`; `<p>` = `projects/<key>`.
 4. Kết quả:
    - Thành công (mã 0; script ghi dấu `<file>.sent.json`) → `<p>/state/tasks.json`: `lastNotify: { at, file, sent: true }`, xóa file khỏi `pendingNotify`.
    - In "ĐÃ GỬI TRƯỚC ĐÓ" → email này đã gửi (lượt trước bị ngắt trước khi kịp ghi state) → chỉ cập nhật state, **không** soạn lại.
-   - Mỗi việc chờ duyệt trong email → lưu `tasks["<TASK>"].pendingReview`: `{ kind: "testcase" | "dev_result" | "prd_result", sentAt, emailFile, trackerStatus, requirementFp, testCaseFp, testCaseVersion, runId, resultFp, deployVersion, deploySupported, proposal, remindedAt }` (để `qa-approve` đối chiếu).
+   - Mỗi việc chờ duyệt trong email → **script ghi** `pendingReview` (E2 — dấu vân tay requirement / test case / báo cáo, kết quả case-matrix, phiên bản deploy, mã duyệt do script tự tính; AI không tự ghi): `node scripts/qa-state.mjs <key> pending <TASK> --kind testcase|dev_result|prd_result --email <file outbox> --tracker-status "<trạng thái tracker lúc gửi>"`. Mã 5 (vd. báo cáo bị sửa sau khi chạy, requirement đổi chưa xử lý) → **không** coi là đã gửi duyệt; ghi "Cần bạn xử lý". Nhắc lại việc chờ: `remindedAt` (Edit).
    - Lỗi → thêm file vào `pendingNotify`, ghi lỗi (chỉ dòng thông báo của script). Lượt sau: gửi lại **đúng file đó** (không soạn file mới cho cùng nội dung); nội dung mới của lượt sau gửi file riêng, đầu thư nhắc "có email lượt trước gửi chậm".
    - Thiếu cấu hình (mã 2) → ghi "Cần QA xử lý: cấu hình SendGrid trong .env.notify".
    - `--force` (gửi lại file đã gửi) **chỉ** khi QA yêu cầu trong phiên chat.
@@ -41,7 +42,8 @@ Chào QA, có <n> việc cần bạn:
 - <TASK> — kết quả DEV: <PASS|FAIL|…> (<x>/<y> case PASS). File: <TASK>.xlsx
   Đề xuất: comment + chuyển "<trạng thái>". Comment sẽ ghi:
   "<nguyên văn nháp comment>"
-  → /qa-approve <TASK>  hoặc  /qa-revise <TASK> <góp ý>
+  Duyệt = chấp nhận kết quả Smoke/Regression lần này làm baseline mới. Phiên bản deploy: <version | chưa kiểm tra được (hệ thống chưa hỗ trợ) | chỉ kiểm tra phần frontend>
+  → /qa-approve <TASK>  hoặc  /qa-revise <TASK> <góp ý>  hoặc  /qa-revise <TASK> chạy lại
 - <TASK> — cần test tay <n> case (TC03, TC05). File: <TASK>.xlsx
   → /qa-manual <TASK> TC03 PASS; TC05 FAIL <mô tả>
 

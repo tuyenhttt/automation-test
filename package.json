@@ -10,12 +10,15 @@
     "qa:check": "node scripts/check-projects.mjs",
     "report": "playwright show-report",
     "qa:lint": "node scripts/script-lint.mjs",
+    "qa:tsc": "tsc -p tsconfig.json",
+    "qa:agent-e2e": "node scripts/wftest/agent-e2e.mjs",
     "qa:wftest": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=DEP0190 --test --test-reporter=spec \"scripts/wftest/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.10",
     "dotenv": "^18.0.10",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "typescript": "7.0.2"
   }
 }

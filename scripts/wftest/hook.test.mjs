@@ -187,6 +187,29 @@ describe('Lớp 2 — PostToolUse: phát hiện file bảo vệ bị đổi sau 
     assert.equal(existsSync(path.join(dir, 'old.json')), false);
     assert.equal(existsSync(path.join(dir, 'fresh.json')), true);
   });
+  test('lệnh thoát lỗi (không có bước post) đã sửa file bảo vệ → lệnh shell KẾ TIẾP bị chặn 1 lần, ghi log', () => {
+    const root = setup();
+    runHook('pre', { tool_name: 'Bash', tool_use_id: 'f1', tool_input: { command: 'some-tool --break; exit 1' } }, root);
+    touch(root, 'utils/env.ts'); // lệnh lỗi đã kịp ghi rồi thoát mã ≠ 0 → Claude Code không gọi post
+    const next = runHook('pre', { tool_name: 'Bash', tool_use_id: 'f2', tool_input: { command: 'git status' } }, root);
+    assert.equal(next?.hookSpecificOutput?.permissionDecision, 'deny');
+    assert.match(next.hookSpecificOutput.permissionDecisionReason, /utils\/env\.ts \(bị sửa\)/);
+    assert.match(readFileSync(path.join(root, 'logs', 'protected-changes.log'), 'utf8'), /phát hiện trước lệnh/);
+    assert.equal(runHook('pre', { tool_name: 'Bash', tool_use_id: 'f3', tool_input: { command: 'git status' } }, root), null, 'chỉ chặn 1 lần');
+  });
+  test('sửa file bảo vệ bằng công cụ Edit (đã qua luật ask) → mốc được cập nhật, lệnh shell sau KHÔNG báo nhầm', () => {
+    const root = setup();
+    runHook('pre', { tool_name: 'Bash', tool_use_id: 'e1', tool_input: { command: 'git status' } }, root);
+    runHook('post', { tool_name: 'Bash', tool_use_id: 'e1', tool_input: { command: 'git status' } }, root);
+    touch(root, 'utils/env.ts');
+    runHook('post', { tool_name: 'Edit', tool_input: { file_path: path.join(root, 'utils/env.ts') } }, root);
+    assert.equal(runHook('pre', { tool_name: 'Bash', tool_use_id: 'e2', tool_input: { command: 'git status' } }, root), null);
+  });
+  test('danh sách file bảo vệ đổi (thêm mục) → mốc đặt lại, không báo nhầm "được tạo"', () => {
+    const root = setup();
+    write(root, 'logs/hook-state/baseline.json', JSON.stringify({ list: 'danh-sach-cu', files: [] }));
+    assert.equal(runHook('pre', { tool_name: 'Bash', tool_use_id: 'l1', tool_input: { command: 'git status' } }, root), null);
+  });
   test('hook chạy thật qua stdin như Claude Code gọi (pre → deny; post → block)', () => {
     const root = setup();
     const hook = path.join(REPO, 'scripts', 'hooks', 'protect-files.mjs');
@@ -218,6 +241,8 @@ describe('Cấu hình quyền khớp danh sách file bảo vệ', () => {
       assert.ok(entry, `thiếu hook ${ev}`);
       assert.ok(entry.hooks.some((h) => /protect-files\.mjs" (pre|post)$/.test(h.command)), `${ev} không gọi protect-files.mjs`);
     }
+    const edit = settings.hooks.PostToolUse.find((e) => /\bEdit\b/.test(e.matcher) && /\bWrite\b/.test(e.matcher));
+    assert.ok(edit?.hooks.some((h) => /protect-files\.mjs" post$/.test(h.command)), 'thiếu PostToolUse Edit|Write cập nhật mốc');
   });
   test('Linear: ghi comment / trạng thái không hỏi lại (sau /qa-approve), xóa comment bị cấm', () => {
     for (const t of ['save_comment', 'save_issue']) assert.ok(settings.permissions.allow.includes(`mcp__claude_ai_Linear__${t}`));

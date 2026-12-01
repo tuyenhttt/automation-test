@@ -1,13 +1,13 @@
 ---
 name: qa-revise
 description: QA yêu cầu sửa bước đang chờ của 1 task (<TASK>) — test case (sửa / bổ sung case / trả lời câu hỏi CẦN XÁC NHẬN / chọn Spec hay Tracker), quyết định khi spec đổi (cập nhật theo spec / giữ nguyên test case), xác nhận lỗi Regression, hoặc nháp kết quả/comment — kèm góp ý. Chỉ QA gõ lệnh này.
-argument-hint: "<TASK> <góp ý> | <TASK> cập nhật theo spec <…> | <TASK> giữ nguyên test case"
+argument-hint: "<TASK> <góp ý> | <TASK> chạy lại | <TASK> đã sửa flaky <ID> | <TASK> cập nhật theo spec <…> | <TASK> giữ nguyên test case"
 disable-model-invocation: true
 ---
 
 # qa-revise — QA yêu cầu sửa
 
-Tham số: `$ARGUMENTS` (mã task + góp ý) → project theo tiền tố mã task; `<p>` = `projects/<key>`. Trước khi sửa: `inFlight = { step: "revise", startedAt, by: "session" }`; xong → `null`. Task có `qaHold` → xóa `qaHold`, `history` `{ event: "qaResume", via: "qa-revise" }` (CLAUDE.md mục 2), báo QA 1 dòng.
+Tham số: `$ARGUMENTS` (mã task + góp ý) → project theo tiền tố mã task; `<p>` = `projects/<key>`. Trước khi sửa: `node scripts/qa-state.mjs <key> begin <TASK> revise --by session` (mã 6 → lượt tự động đang làm task → báo QA đợi); xong → `qa-state.mjs <key> end <TASK> [--status <mới>]`. Đổi `status` / hủy việc chờ duyệt **chỉ** qua `qa-state.mjs` (bảng chuyển trạng thái). Task có `qaHold` → **không** sửa gì, không tự gỡ (CLAUDE.md mục 2): báo QA "task đang tạm dừng — nói 'tiếp tục <TASK>' trước", dừng.
 
 | `status` | Làm gì | `status` mới |
 |---|---|---|
@@ -17,6 +17,9 @@ Tham số: `$ARGUMENTS` (mã task + góp ý) → project theo tiền tố mã ta
 | `dev_result_review` **và QA trả lời về lỗi Smoke/Regression** (CLAUDE.md 12) | "liên quan task" → ghi `{ "result": "FAIL", "cause": "bug", "confirmedBy": "QA", "note": … }` cho test đó trong `classifyFile` → case FAIL, đề xuất trả task. "Không liên quan" / "bug đã biết" → thêm dòng `KB-xxx` vào `<p>/context/KNOWN_BUGS.md` (test, mô tả, môi trường, nguồn `QA xác nhận yyyy-mm-dd`, ngày, `open`). "Đã sửa" → đổi `KB-xxx` sang `closed`. Tính lại bằng `case-matrix.mjs`, cập nhật báo cáo + `resultFp` → hiện lại **và gửi email** | giữ nguyên, chờ `/qa-approve` |
 | bất kỳ (trừ `done`/`cancelled`) **có `specChange`** và góp ý "**cập nhật theo spec** <…>" (CLAUDE.md 5.4) | `feedback: "SPEC ĐỔI: <mục spec đổi> — QA: <góp ý>"`, hủy `pendingReview` (kết quả cũ dựa trên spec cũ) → **ngay** `qa-testcase` chế độ sửa (tăng phiên bản; bản chụp requirement mới có `## Spec đã dùng` mới) → xóa `specChange` → hiện phần đã sửa **và gửi email** duyệt lại. Sau khi duyệt → `qa-script` cập nhật → chạy lại test | `tc_revise` → `tc_review` |
 | bất kỳ (trừ `done`/`cancelled`) **có `specChange`** và góp ý "**giữ nguyên test case**" | Không sửa test case. Thay `<p>/state/snapshots/<TASK>.requirement.md` bằng file `.new` đã chụp, cập nhật `requirementFp` (và `pendingReview.requirementFp` nếu đang chờ duyệt — QA đã quyết rõ), xóa `specChange`; ghi "QA giữ nguyên test case v<n> khi spec đổi <mục> (yyyy-mm-dd)" vào "Lịch sử thay đổi" của test case (không tăng phiên bản) và `history`. Báo QA giờ có thể `/qa-approve` | giữ nguyên |
+| `dev_result_review` / `prd_result_review` **và góp ý "chạy lại"** (C5 — vd. kết quả `NOT TESTED` vì lỗi script đã sửa, môi trường đã ổn) | `qa-state.mjs <key> cancel-pending <TASK> --to script_done` (DEV) / `--to waiting_prd` (PRD) `--reason "QA yêu cầu chạy lại"` → hủy việc chờ + kết quả cũ (giữ lịch sử). Tracker đúng trạng thái (inReviewDev / inReviewPrd) → **ngay** `qa-run <TASK> <env>` → email; chưa đúng → chờ, lượt tự động chạy khi tracker tới. Requirement / test case đổi → như hàng sửa test case | `script_done` / `waiting_prd` → `*_result_review` |
+| bất kỳ **và QA xác nhận "đã sửa nguyên nhân không ổn định" `<ID test>`** (C1, CLAUDE.md 11) | `qa-state.mjs <key> flaky-fixed <ID> --note "<QA nói gì>"` → ghi phiên bản **hiện tại** của file test + phụ thuộc (Page Object, helper). Từ đó bằng chứng không ổn định chỉ xét các lần chạy cùng phiên bản này; lịch sử cũ giữ nguyên (`historicalEvidence`). Mã 5 "chưa đổi" → báo QA: chưa có thay đổi nào trong file test / phụ thuộc. Sau đó chạy lại như hàng "chạy lại". Không đổi điều kiện Regression (vẫn ≥ 3 lần độc lập liên tiếp cùng nội dung file test) | theo hàng "chạy lại" |
+| `<PREFIX>-SMOKE` đang `done` **và góp ý sửa / bổ sung case** (C6) | `qa-state.mjs <key> set-status <PREFIX>-SMOKE tc_revise --reason "<góp ý>"` → script giữ bản đã duyệt (`<PREFIX>-SMOKE.approved.md`, `approvedVersion`) để mọi task **vẫn dùng bộ Smoke đã duyệt** trong lúc bản mới chờ duyệt → `qa-testcase` sửa → email. Duyệt xong + script xong → `done` (script tự bỏ bản cũ) | `tc_revise` → `tc_review` → … → `done` |
 | khác | Báo QA không có gì đang chờ sửa | — |
 
 - Góp ý của QA là nguồn requirement hợp lệ (CLAUDE.md 5.1) → được dùng để sửa Expected; ghi "Nguồn: QA xác nhận yyyy-mm-dd" và **cập nhật `<p>/context/`** theo CLAUDE.md 5.3: tìm quy tắc cùng chủ đề → **thay thế** (giữ ID, nội dung cũ xuống "Lịch sử thay đổi"), ghi Nguồn + Ngày xác nhận; không thêm trùng.

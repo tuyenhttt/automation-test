@@ -37,7 +37,7 @@ Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `r
 
 ## Bước 3 — Xử lý từng task theo `status` (trạng thái tracker theo vai trò, tên thật trong `project.json`)
 
-**QA tạm dừng task** (`tasks["<TASK>"].qaHold = { at, reason }`, đặt trong phiên chat khi QA yêu cầu): **bỏ qua hẳn** task ở Bước 2 và Bước 3 — không viết / sửa test case, không chạy test, không nhắc email, không báo trạng thái tracker lệch; giữ nguyên `status` và `pendingReview`. Chỉ liệt kê 1 dòng "Đang tạm dừng (QA): <TASK> từ <ngày>" ở mục "Đã làm" của email (không tính là việc chờ QA). Gỡ tạm dừng chỉ trong phiên chat (CLAUDE.md mục 2 — "tiếp tục <TASK>" hoặc `/qa-approve` · `/qa-revise` · `/qa-manual`) → task chạy tiếp từ `status` cũ (kết quả cũ hơn 24 giờ / bản chụp requirement khác → xử lý như CLAUDE.md 2.2, 5.2). Lượt tự động **không** tự gỡ.
+**QA tạm dừng task** (`tasks["<TASK>"].qaHold = { at, reason }`, đặt trong phiên chat khi QA yêu cầu): **bỏ qua hẳn** task ở Bước 2 và Bước 3 — không viết / sửa test case, không chạy test, không nhắc email, không báo trạng thái tracker lệch; giữ nguyên `status` và `pendingReview`. Chỉ liệt kê 1 dòng "Đang tạm dừng (QA): <TASK> từ <ngày>" ở mục "Đã làm" của email (không tính là việc chờ QA). Gỡ tạm dừng chỉ khi QA nói "tiếp tục <TASK>" trong phiên chat (CLAUDE.md mục 2) → task chạy tiếp từ `status` cũ (kết quả cũ hơn 24 giờ / bản chụp requirement khác → xử lý như CLAUDE.md 2.2, 5.2). Lượt tự động **không** tự gỡ.
 
 | `status` | Tracker | Làm gì | `status` mới |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `r
 | `script_done` | inProgress | Chờ Dev deploy | — |
 | `waiting_fix` | inProgress | Chờ Dev sửa bug | — |
 | `waiting_fix` + `fixEnv: "prd"` | inReviewPrd | **Chờ QA quyết định** (CLAUDE.md 9 — PRD FAIL). **Không** tự chạy lại PRD. Phát hiện phiên bản PRD mới (nếu hỗ trợ) → email báo QA 1 lần ("có deploy PRD mới — `/qa-approve <TASK>` để chạy lại") | — |
+| `dev_result_review` | inProgress | **Dev kéo task về sửa khi đang chờ duyệt** (QA chốt 2026-11-30, C5): `qa-state.mjs <key> cancel-pending <TASK> --reason "tracker về inProgress"` (hủy việc chờ duyệt + kết quả cũ, giữ lịch sử). Email 1 dòng "kết quả DEV trong email trước đã hủy — tự chạy lại khi task về In Review Dev". Requirement đổi → Bước 2 xử lý (`--to tc_revise`) | `script_done` |
 | `dev_result_review` / `prd_result_review` | bất kỳ | Chờ QA (duyệt / `/qa-manual`). Nhắc lại nếu > 1 ngày (tối đa 1 lần/ngày). Phiên bản deploy đã đổi (hỗ trợ) → email "kết quả trong email trước không còn hợp lệ", chạy lại `qa-run` | — |
 | `waiting_prd` | readyForPrd | Chờ lên inReviewPrd | — |
 | `waiting_prd` | inReviewPrd | `qa-run <TASK> prd` (chỉ phạm vi được phép). Automation PRD chưa bật (thiếu `apiHosts` / `guardVerified`) → `BLOCKED`, email 1 lần | `prd_result_review` |
@@ -67,18 +68,18 @@ Mỗi task trong `<p>/state/tasks.json` chưa `done`/`cancelled` và đã có `r
 
 ## Chống bỏ sót · chống trùng · thử lại
 
-Mỗi task: `inFlight: { step, startedAt, by: "auto" | "session" } | null`, `attempts`, `lastError`, `blocked`, `pendingReview`.
+Mỗi task: `inFlight: { step, startedAt, heartbeatAt, by: "auto" | "session" } | null`, `attempts`, `lastError`, `blocked: { step, at, error } | null`, `pendingReview`. Các trường này + `status` **chỉ ghi bằng** `node scripts/qa-state.mjs` (khóa + kiểm tra bảng chuyển trạng thái + ghi nguyên tử — CLAUDE.md 13).
 
-1. **Trước khi làm 1 bước:** ghi `inFlight = { step, startedAt, by: "auto" }`, `attempts += 1` vào state **ngay** (bằng Edit — báo lỗi "file đã đổi" → đọc lại rồi ghi lại, không ghi đè mù).
-2. **Phiên chat của QA đang làm task** (`inFlight.by = "session"`, < 2 giờ) → **bỏ qua task**. Phiên bỏ dở > 2 giờ lúc đang chờ ghi tracker → **không** tự ghi thay QA; xóa `inFlight`, giữ status chờ duyệt, **email nhắc**.
+1. **Trước khi làm 1 bước:** `qa-state.mjs <key> begin <TASK> <step> --by auto` (tự `attempts += 1`). Mã 6 → phiên chat của QA đang làm task (báo "còn làm" < 2 giờ) → **bỏ qua task**. Mã 5 → task `blocked` / đang tạm dừng / vừa bị chặn sau 3 lần → không làm, email "Cần bạn xử lý" (1 lần). Kết quả có `resumeStep` → làm tiếp phần dở (mục 3). Bước dài (viết script, chạy nhiều nhóm test) → `qa-state.mjs <key> touch <TASK>` giữa các phần.
+2. **Phiên chat bỏ dở** (không báo "còn làm" quá 2 giờ) lúc đang chờ ghi tracker → **không** tự ghi thay QA; giữ status chờ duyệt, **email nhắc**.
 3. **Thấy `inFlight` còn đó** (lượt trước lỗi / máy tắt / hết giờ) → làm lại bước đó **từ phần còn dở**; kiểm tra trước khi làm:
    - Test case: file đã có đủ case → không viết lại.
    - Script: `<p>/tests/<TASK>/*.spec.ts` đã có và `--list` đủ test → không viết lại.
    - Kết quả: `<p>/state/results/<TASK>-<env>-<runId>.md` đã có cho lần chạy này → không chạy lại.
    - Email: do `qa-notify` lo (dấu `.sent.json`, `pendingNotify`) — không soạn email mới cho việc đã gửi.
-4. **Chỉ đổi `status` khi đủ hết các phần của bước.** Xong → `inFlight = null`, `attempts = 0`. Email lỗi **không** chặn đổi status.
-5. **Lỗi:** ghi `lastError` (ngắn, không bí mật), giữ `inFlight`. `attempts ≥ 3` → `blocked: true`, email "Cần bạn xử lý" (QA `/qa-approve <TASK>` để thử lại).
-6. Lỗi môi trường khi chạy test **không** tính `attempts`.
+4. **Chỉ đổi `status` khi đủ hết các phần của bước:** `qa-state.mjs <key> end <TASK> --status <mới> --note "…"` (sai bảng chuyển trạng thái → mã 5 → báo lỗi, không ép). Email lỗi **không** chặn đổi status.
+5. **Lỗi:** `qa-state.mjs <key> fail <TASK> --error "<ngắn, không bí mật>"` (giữ `inFlight` để làm tiếp). Lần thứ 3 → script đặt `blocked` (giữ **bước gốc**), email "Cần bạn xử lý" (QA `/qa-approve <TASK>` → chạy lại đúng bước gốc).
+6. Lỗi môi trường khi chạy test → `fail … --env-error` (không tính lượt thử).
 7. Mỗi bước xong: `updatedAt`, `history`.
 
 ## Bước 4 — Thông báo

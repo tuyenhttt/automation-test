@@ -4,9 +4,10 @@
 //   node scripts/check-projects.mjs --repair --backup     state/tasks.json hỏng → giữ bản hỏng, khôi phục từ tasks.json.bak;
 //                                                         state hợp lệ → sao lưu sang tasks.json.bak
 // Không in giá trị trong .env.* (chỉ kiểm tra tên biến có tồn tại).
-import { copyFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { KEY_RE, listProjectKeys, projectDir, readProjectEnv, repo, stamp } from './lib.mjs';
+import { STATUSES as STATUS_LIST } from './qa-state.mjs';
 
 // utils/guard-config.ts dùng chung với playwright.config.ts (Node 24 chạy TypeScript trực tiếp) — tắt cảnh báo thử nghiệm.
 const emit = process.emitWarning;
@@ -30,10 +31,8 @@ const REPAIR = args.includes('--repair');
 const BACKUP = args.includes('--backup');
 
 const ROLES = ['inProgress', 'inReviewDev', 'readyForPrd', 'inReviewPrd', 'done', 'stopped', 'paused'];
-const STATUSES = new Set([
-  'tc_review', 'tc_revise', 'tc_approved', 'script_done', 'dev_result_review',
-  'waiting_fix', 'waiting_prd', 'prd_result_review', 'done', 'cancelled',
-]);
+const STATUSES = new Set(STATUS_LIST);
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const results = new Map(); // key → { errors: [], warns: [], cfg }
 const add = (key, kind, msg) => {
@@ -159,11 +158,22 @@ for (const key of keys) {
     continue;
   }
   let state;
-  try {
-    state = readJson(stateFile);
-  } catch (e) {
+  let readErr = null;
+  // D2: phiên chat / qa-state.mjs có thể đang ghi đúng lúc này → đọc lại vài lần trước khi coi là hỏng.
+  for (let i = 0; i < 4 && !state; i += 1) {
+    if (i) sleepSync(1000);
+    try {
+      state = readJson(stateFile);
+    } catch (e) {
+      readErr = e;
+    }
+  }
+  if (!state) {
+    const e = readErr;
     let restored = false;
-    if (REPAIR && existsSync(bak)) {
+    const recent = Date.now() - statSync(stateFile).mtimeMs < 60_000;
+    if (REPAIR && recent) add(key, 'errors', `state/tasks.json không đọc được (${e.message}) nhưng vừa được ghi < 60 giây — KHÔNG khôi phục lượt này (có thể phiên khác đang ghi); để lượt sau.`);
+    if (REPAIR && !recent && existsSync(bak)) {
       try {
         readJson(bak);
         const broken = `${stateFile}.broken-${stamp()}`;
@@ -177,7 +187,7 @@ for (const key of keys) {
       }
     }
     if (!restored) {
-      add(key, 'errors', `state/tasks.json không đọc được: ${e.message}`);
+      if (!(REPAIR && recent)) add(key, 'errors', `state/tasks.json không đọc được: ${e.message}`);
       continue;
     }
   }

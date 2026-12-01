@@ -3,6 +3,7 @@
 //
 // Cách dùng:  node scripts/fetch-spec.mjs <key> [--dry-run]
 //   --dry-run   chỉ lấy và so sánh, không ghi file.
+//   --accept-removal   cho phép ghi khi nhiều mục spec "biến mất" (vượt ngưỡng an toàn) — chỉ khi QA xác nhận spec thật sự bỏ mục.
 //
 // Cấu hình: projects/<key>/project.json → "spec": { "type": "aisocial-hub", "url": "...", "platformScope": "desktop" }
 //
@@ -21,6 +22,7 @@ import { chromium } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { KEY_RE, fingerprintText, listProjectKeys, loadProjectJson, projectDir, stamp } from './lib.mjs';
+import { removalGuard } from './spec-guard.mjs';
 
 const args = process.argv.slice(2);
 const key = args.find((a) => !a.startsWith('--'));
@@ -359,6 +361,15 @@ for (const [rel, content] of Object.entries(files)) {
 }
 for (const rel of Object.keys(prev.files || {})) if (!files[rel]) removed.push(rel);
 // INDEX.md / screens.md thay đổi chỉ vì mục khác đổi → vẫn liệt kê, QA dễ thấy
+
+// Ngưỡng an toàn (C8): đọc thiếu một phần (trang lỗi giữa chừng, timeout) sẽ trông như "mục bị xóa" → KHÔNG ghi gì,
+// báo lỗi để lượt sau thử lại. Spec thật sự bỏ nhiều mục → QA xác nhận trong phiên chat rồi chạy với --accept-removal.
+const guard = removalGuard(prev, Object.keys(files), { acceptRemoval: args.includes('--accept-removal') });
+if (!guard.ok) {
+  console.error(`Đọc được ${guard.readSections}/${guard.prevSections} mục, ${guard.removedSections.length} mục "biến mất" (ngưỡng ${guard.limit}) — nghi đọc thiếu. KHÔNG ghi file. Spec thật sự bỏ các mục này → QA xác nhận rồi chạy lại với --accept-removal.`);
+  console.log('SPEC_RESULT ' + JSON.stringify({ error: 'partial-read', specVersion, previousSpecVersion: prev.specVersion || null, removed: guard.removedSections }));
+  process.exit(1);
+}
 
 if (!dryRun) {
   const hist = path.join(outDir, 'history', stamp());

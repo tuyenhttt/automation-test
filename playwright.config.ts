@@ -83,13 +83,14 @@ if (TEST_ENV === 'prd') {
   }
   const list = JSON.parse(fs.readFileSync(listFile, 'utf8'));
   if (list.project !== PROJECT) throw new Error(`Danh sách kiểm tra an toàn PRD là của project ${list.project}. Dừng chạy.`);
-  prdFiles = (list.files ?? []).map((x: { path: string }) => x.path);
+  const checkedFiles: string[] = (list.files ?? []).map((x: { path: string }) => x.path);
+  prdFiles = checkedFiles;
   // Chỉ tới đây mới vượt qua MỌI chốt PRD của cấu hình → mới báo "đang chạy PRD" (1 lần, ở tiến trình chính).
   if (process.env.TEST_WORKER_INDEX === undefined) {
     console.log(
       GUARD_PROBE
         ? `⚠️  PRD "${PROJECT}": chạy KIỂM CHỨNG CHỐT CHẶN (@prd-guard, chỉ đọc).`
-        : `⚠️  Đang chạy trên PRD của project "${PROJECT}" — chỉ test gắn @prd-safe (chỉ đọc), ${prdFiles.length} file đã kiểm tra.`,
+        : `⚠️  Đang chạy trên PRD của project "${PROJECT}" — chỉ test gắn @prd-safe (chỉ đọc), ${checkedFiles.length} file đã kiểm tra.`,
     );
   }
 }

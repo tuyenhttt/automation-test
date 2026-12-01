@@ -34,6 +34,7 @@ Task: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects/<key
 
 ## Kiểm tra
 - `node scripts/script-lint.mjs <key>` không có `ERROR` (`npm run qa` cũng tự chạy, lỗi → không chạy test).
+- `npm run qa:tsc` không lỗi kiểu (sai tên hàm Page Object, sai kiểu tham số… — Playwright không tự báo khi chạy).
 - `npm run qa -- <key> dev --list --grep "@<TASK>(?![0-9])"` liệt kê đủ test — **mỗi case Automation / Hybrid đúng 1 test** (thiếu → `case-matrix.mjs` tính `NOT TESTED`).
 - Có `@prd-safe` → `node scripts/check-prd-safe.mjs <key>` phải OK.
 - Tính năng đã deploy DEV → chạy thử 1 lần (`--label trial`); FAIL do script → sửa. FAIL do ứng dụng → **không** sửa Expected, ghi chú cho lần test chính thức. Kết quả chạy thử không dùng để duyệt.
@@ -46,4 +47,4 @@ Task: `$ARGUMENTS` → project theo tiền tố mã task; `<p>` = `projects/<key
 `git add <p>/test-cases/<TASK>.md <p>/tests/<TASK> <p>/pages` → `git commit -m "test(<TASK>): …"`; `git.push = true` + có `origin` → push. Không `git add -A`. Không commit `.env*`, `playwright/.auth/`, `test-results/`, `playwright-report/`, `logs/`, `<p>/state/outbox/`.
 
 ## Sau khi xong
-`status: "script_done"` (SMOKE → `done`), `history`. Trả về: số test, số `fixme`, số case Manual (QA test tay), Page Object dùng lại / tạo mới.
+`node scripts/qa-state.mjs <key> end <TASK> --status script_done` (SMOKE → `--status done`; không sửa tay `status`), `history`. Trả về: số test, số `fixme`, số case Manual (QA test tay), Page Object dùng lại / tạo mới.

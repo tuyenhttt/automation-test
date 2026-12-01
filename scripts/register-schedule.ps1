@@ -19,7 +19,9 @@ $triggers = @('09:00', '11:00', '13:30', '15:30', '17:00') | ForEach-Object {
 # -StartWhenAvailable: lỡ giờ (máy tắt) → chạy bù 1 lần khi máy bật lại.
 # -WakeToRun: máy đang ngủ (sleep) → tự đánh thức để chạy. Máy TẮT HẲN thì không chạy được.
 # Lượt trước chưa xong → lượt mới bỏ qua (mặc định IgnoreNew + file khóa trong run-daily.ps1).
+# Giới hạn cả lượt = 6 giờ: mỗi project tự giới hạn 50 phút (run-daily.ps1) → đủ cho ~6 project; 2 giờ cũ cắt ngang
+# từ project thứ 3 (D4). Lượt dài hơn khoảng cách 2 lịch → lịch sau tự bỏ qua (IgnoreNew + khóa), không chạy chồng.
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun `
-  -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+  -ExecutionTimeLimit (New-TimeSpan -Hours 6)
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers `
   -Settings $settings -Description 'QA automation: quét tracker các project đang bật, viết/chạy test, email QA' -Force

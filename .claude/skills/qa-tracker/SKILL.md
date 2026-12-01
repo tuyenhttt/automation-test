@@ -6,7 +6,7 @@ argument-hint: "<TASK>"
 
 # qa-tracker — ghi lên tracker
 
-Task: `$ARGUMENTS` → project theo tiền tố mã task; loại tracker: `<p>/project.json` → `tracker.type` (hiện chỉ hỗ trợ `linear`: `list_comments`, `save_comment`, `save_issue`).
+Task: `$ARGUMENTS` → project theo tiền tố mã task; loại tracker: `<p>/project.json` → `tracker.type` (`linear`: `list_comments`, `save_comment`, `save_issue` · `fixture` (chỉ kiểm thử workflow): `node scripts/tracker-fixture.mjs <key> get|comment|set-status` — CLAUDE.md mục 0).
 
 Mọi thao tác ghi **đứng tên QA**. **Chưa được QA duyệt → không ghi gì** (CLAUDE.md 2.1). Chỉ làm các thao tác dưới đây, không làm thêm.
 
@@ -19,11 +19,14 @@ Mọi thao tác ghi **đứng tên QA**. **Chưa được QA duyệt → không 
 - Trạng thái đích: tên thật lấy từ `tracker.statuses` (vd. vai trò `readyForPrd` → "Ready for PRD" với SAT).
 - Không bao giờ: xóa comment, sửa mô tả task, đổi assignee/label, @nhắc ai.
 
+## Dấu duyệt (bắt buộc trước MỖI lần ghi)
+`node scripts/approve-check.mjs <key> <TASK> --verify <reviewCode>` → chỉ mã 0 mới được ghi. Mã khác (chưa chạy `approve-check`, dấu duyệt hết hạn 2 giờ, sai mã, việc chờ duyệt đã đổi, lượt tự động) → **không ghi gì**, báo QA lý do. Không tự tạo / sửa `approval` trong state.
+
 ## Không ghi trùng (CLAUDE.md 13)
-1. `reviewCode` = `<TASK>-<env>-<runId>` (có trong `proposal`).
+1. `reviewCode` = `pendingReview.reviewCode` (`<TASK>-<env>-<runId>`).
 2. Trước khi comment: `list_comments` của task → đã có comment bắt đầu bằng `🤖 [QA automation]` chứa `Mã duyệt: <reviewCode>` → **không** đăng lại.
 3. Trước khi đổi trạng thái: đọc trạng thái hiện tại → đã đúng trạng thái đích → bỏ qua.
-4. Sau **mỗi** thao tác thành công → ghi ngay `tasks["<TASK>"].trackerWrites[]`: `{ at, reviewCode, action: "comment" | "status", value }` (lỗi giữa chừng → lần sau chỉ làm phần còn thiếu).
+4. Sau **mỗi** thao tác thành công → ghi ngay `node scripts/qa-state.mjs <key> tracker-write <TASK> --code <reviewCode> --op comment|status [--value "<trạng thái đích>"]` (lỗi giữa chừng → lần duyệt sau `approve-check` nhận ra phần đã ghi, chỉ làm phần còn thiếu).
 
 ## Mẫu comment
 Mọi comment bắt đầu bằng `🤖 [QA automation]` để phân biệt với comment QA tự viết.

@@ -5,6 +5,8 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { testVersion } from '../test-version.mjs';
 
 function fp(text) {
   const norm = text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
@@ -32,14 +34,15 @@ export default class RunSummaryReporter {
 
   onBegin(config, suite) {
     this.startedAt = new Date().toISOString();
+    // Phiên bản file test + phụ thuộc (Page Object, helper…) — dùng phân loại không ổn định theo phiên bản (CLAUDE.md 11).
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+    this.depsFp = {};
     for (const t of suite.allTests()) {
       const file = t.location.file;
-      if (!this.specFp[file]) {
-        try {
-          this.specFp[file] = fp(readFileSync(file, 'utf8'));
-        } catch {
-          this.specFp[file] = null;
-        }
+      if (!(file in this.specFp)) {
+        const v = testVersion(file, root);
+        this.specFp[file] = v.specFp;
+        this.depsFp[file] = v.depsFp;
       }
     }
   }
@@ -63,6 +66,7 @@ export default class RunSummaryReporter {
         .filter((a) => ['manual-check', 'prd-guard', 'fixme', 'skip', 'cleanup-failed'].includes(a.type))
         .map((a) => ({ type: a.type, description: (a.description ?? '').slice(0, 200) })),
       specFp: this.specFp[test.location.file] ?? null,
+      depsFp: this.depsFp?.[test.location.file] ?? null,
     });
   }
 

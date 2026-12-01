@@ -17,7 +17,7 @@
 //   - cùng env + cùng specFp + cùng phiên bản deploy (khi hệ thống hỗ trợ) → vừa PASS vừa FAIL.
 import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { compareRun, isSetup, loadBaseline, loadKnownBugs, loadRuns, passed, stability as stabilityOf, testKey } from './history-lib.mjs';
+import { compareRun, isSetup, loadBaseline, loadFlakyFixes, loadKnownBugs, loadRuns, passed, stability as stabilityOf, testKey } from './history-lib.mjs';
 import { KEY_RE, projectDir } from './lib.mjs';
 
 const [key, ...rest] = process.argv.slice(2);
@@ -37,7 +37,8 @@ const runsDir = path.join(p, 'state', 'runs');
 const baselineFile = path.join(p, 'state', 'regression-baseline.json');
 const knownBugsFile = path.join(p, 'context', 'KNOWN_BUGS.md');
 const MIN_STREAK = Number(opt['min-streak'] ?? 3);
-const stability = (runs, filter) => stabilityOf(runs, { env: opt.env, filter, minStreak: MIN_STREAK });
+const fixes = loadFlakyFixes(path.join(p, 'state', 'tasks.json'));
+const stability = (runs, filter, env = opt.env) => stabilityOf(runs, { env, filter, minStreak: MIN_STREAK, fixes });
 
 function findRun(runs, runId) {
   const run = runs.find((r) => r.runId === runId);
@@ -62,7 +63,7 @@ const runs = loadRuns(runsDir);
 
 if (opt.compare) {
   const run = findRun(runs, opt.compare);
-  const rows = compareRun(run, runs, { baseline: loadBaseline(baselineFile), knownBugs: loadKnownBugs(knownBugsFile) });
+  const rows = compareRun(run, runs, { baseline: loadBaseline(baselineFile), knownBugs: loadKnownBugs(knownBugsFile), fixes });
   print(rows, ['test', 'class', 'baseline', 'knownBug', 'error']);
 } else if (opt['update-baseline']) {
   const run = findRun(runs, opt['update-baseline']);
@@ -88,8 +89,11 @@ if (opt.compare) {
 } else {
   const filter = opt.grep ? new RegExp(opt.grep) : null;
   const rows = stability(runs, filter).map((s) => ({ ...s, flaky: s.flaky ? `CÓ — ${s.evidence.join('; ')}` : 'không' }));
+  // Vào Regression chỉ tính lần chạy DEV (PRD không chạy Regression; lần chạy PRD không phải "lần chạy độc lập" để
+  // đếm). Dấu hiệu không ổn định thì xét mọi môi trường.
+  const dev = new Map(stability(runs, filter, 'dev').map((s) => [s.key, s]));
   print(
-    rows.map((r) => ({ ...r, regressionReady: r.regressionReady ? 'ĐỦ' : 'chưa' })),
+    rows.map((r) => ({ ...r, independentStreak: dev.get(r.key)?.independentStreak ?? 0, regressionReady: r.flaky === 'không' && dev.get(r.key)?.regressionReady ? 'ĐỦ' : 'chưa' })),
     ['key', 'runs', 'pass', 'fail', 'last', 'independentStreak', 'flaky', 'regressionReady'],
   );
 }

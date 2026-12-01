@@ -238,7 +238,7 @@ export function buildMatrix({ root, key, task, env, runIds, classify = {}, noReg
     usedClassify: new Set(),
     now,
     deploy: deployOf(runs),
-    history: new Map(stability(allRuns, { env }).map((s) => [s.key, s])),
+    history: new Map(stability(allRuns, { env, fixes: state.flakyFixes ?? [] }).map((s) => [s.key, s])),
     byId: new Map(),
   };
   for (const run of runs) {
@@ -268,8 +268,11 @@ export function buildMatrix({ root, key, task, env, runIds, classify = {}, noReg
   let smoke = null;
   if (!isSmokeTask) {
     const smokeTask = state.tasks?.[`${prefix}-SMOKE`];
-    const smokeFile = path.join(p, 'test-cases', `${prefix}-SMOKE.md`);
-    if (smokeTask?.status !== 'done' || !existsSync(smokeFile)) {
+    // C6: bộ SMOKE đang được sửa (bản mới chờ duyệt) → vẫn dùng bản ĐÃ DUYỆT (qa-state.mjs giữ <PREFIX>-SMOKE.approved.md).
+    const approvedCopy = path.join(p, 'test-cases', `${prefix}-SMOKE.approved.md`);
+    const smokeFile = smokeTask?.status === 'done' ? path.join(p, 'test-cases', `${prefix}-SMOKE.md`) : approvedCopy;
+    const smokeApproved = smokeTask?.status === 'done' || (smokeTask?.approvedVersion != null && smokeTask?.status !== 'cancelled');
+    if (!smokeApproved || !existsSync(smokeFile)) {
       smoke = { result: 'NOT TESTED', reason: 'chưa có bộ Smoke đã được QA duyệt', cases: [] };
     } else {
       const sc = parseTestCases(readFileSync(smokeFile, 'utf8'), prefix);
@@ -280,7 +283,7 @@ export function buildMatrix({ root, key, task, env, runIds, classify = {}, noReg
       for (const c of evaluated) {
         const e = (ctx.byId.get(c.id) ?? []).at(-1);
         if (!e || c.result === 'NOT APPLICABLE' || !failed(e.t)) continue;
-        const row = compareRun({ ...e.run, tests: [e.t] }, allRuns, { baseline, knownBugs })[0];
+        const row = compareRun({ ...e.run, tests: [e.t] }, allRuns, { baseline, knownBugs, fixes: state.flakyFixes ?? [] })[0];
         Object.assign(c, combine(classifyShared(row, ctx, env), ...(c.otherParts ?? [])), { compareClass: row.class });
       }
       const app = evaluated.filter((c) => c.result !== 'NOT APPLICABLE');
@@ -302,7 +305,7 @@ export function buildMatrix({ root, key, task, env, runIds, classify = {}, noReg
     for (const run of runs) {
       const regTests = (run.tests ?? []).filter((t) => !isSetup(t) && (t.tags ?? []).includes('@regression') && !(t.title.match(ID_RE)?.[1] ?? '').startsWith(`${task}-`));
       if (!regTests.length) continue;
-      for (const row of compareRun({ ...run, tests: regTests }, allRuns, { baseline, knownBugs })) rows.push({ ...row, runId: run.runId, ...classifyShared(row, ctx, env) });
+      for (const row of compareRun({ ...run, tests: regTests }, allRuns, { baseline, knownBugs, fixes: state.flakyFixes ?? [] })) rows.push({ ...row, runId: run.runId, ...classifyShared(row, ctx, env) });
     }
     let result;
     let reason = '';

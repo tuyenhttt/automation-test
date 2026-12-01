@@ -20,6 +20,10 @@ const server = http.createServer((req, res) => {
       res.setHeader('content-type', 'text/html');
       res.end(`<html><script src="/assets/index-${st.hash}.js"></script></html>`);
     }
+  } else if (u.pathname === '/greeting') {
+    // Tính năng giả cho kiểm thử đầu-cuối AI agent (agent-e2e.mjs, task WFT-1).
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end('<!doctype html><html><head><title>Greeting</title></head><body><h1>Xin chào</h1><button type="button">Lưu</button></body></html>');
   } else {
     res.setHeader('content-type', 'text/html');
     res.end('<html><body>ok</body></html>');

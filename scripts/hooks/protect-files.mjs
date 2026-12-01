@@ -11,16 +11,17 @@
 // Lớp 2 — PostToolUse: so trạng thái (kích thước + thời điểm sửa) mọi file bảo vệ trước/sau lệnh → có thay đổi ngoài
 //   dự kiến → báo QA ngay (Claude phải dừng, báo cáo) + ghi logs/protected-changes.log. Bắt cả cách đi vòng lớp 1.
 // Giới hạn: xem CLAUDE.md 3 ("Hook bảo vệ file").
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isProtected, isWatched, PROTECTED_GLOBS } from './protected-paths.mjs';
+import { isProtected, isWatched, PROTECTED_GLOBS, WATCH_ONLY_GLOBS } from './protected-paths.mjs';
 
 const KNOWN_SCRIPTS = new Set([
   'run-env', 'check-projects', 'check-prd-safe', 'prd-guard-selftest', 'test-history', 'deploy-version', 'fingerprint',
   'send-mail', 'fetch-spec', 'case-matrix', 'snapshot', 'script-lint', 'auth', 'export-xlsx',
+  'qa-state', 'approve-check', 'outbox-status', 'tracker-fixture',
 ]);
-const NPM_RUN_OK = new Set(['qa', 'qa:check', 'qa:selftest', 'qa:lint', 'qa:wftest', 'qa:auth', 'report']);
+const NPM_RUN_OK = new Set(['qa', 'qa:check', 'qa:selftest', 'qa:lint', 'qa:tsc', 'qa:wftest', 'qa:auth', 'report']);
 const WRITE_CMDS = new Set([
   'rm', 'rmdir', 'mv', 'cp', 'touch', 'mkdir', 'ln', 'chmod', 'chown', 'truncate', 'dd', 'tee', 'install', 'rsync',
   'unzip', 'patch', 'xargs', 'eval', 'source', '.', 'wget', 'shred', 'del', 'erase', 'rd', 'ren', 'move', 'copy', 'md',
@@ -125,6 +126,8 @@ export function writeReasons(cmd, { tool = 'Bash', root = process.cwd() } = {}) 
     } else if (head === 'node') {
       if (lower.some((a) => ['-e', '--eval', '-p', '--print', '-i', '--interactive', '-', '-r', '--require', '--import', '--loader', '--experimental-loader'].includes(a) || a.startsWith('--input-type') || a.startsWith('--eval=') || a.startsWith('--import='))) {
         reasons.push('node chạy mã trực tiếp (-e / --eval / stdin / --import)');
+      } else if (lower.includes('--check') || lower.includes('-c')) {
+        // Chỉ kiểm tra cú pháp, không chạy mã.
       } else if (lower.includes('--test')) {
         const files = args.filter((a) => !a.startsWith('-'));
         if (!files.every((f) => /^scripts[\\/]wftest[\\/]/.test(f.replace(/^\.\//, '')))) reasons.push('node --test ngoài scripts/wftest');
@@ -254,28 +257,93 @@ function emit(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
 }
 
-function stateFile(root, input) {
-  const id = String(input.tool_use_id ?? input.session_id ?? 'x').replace(/[^\w-]/g, '_');
-  return path.join(root, 'logs', 'hook-state', `${id}.json`);
+// Lớp 2 dùng 1 MỐC SO SÁNH chung (logs/hook-state/baseline.json) thay cho trạng thái riêng từng lệnh: mỗi lần hook chạy
+// (trước VÀ sau mọi lệnh shell) đều so trạng thái file bảo vệ với mốc → thay đổi do lệnh thoát lỗi (không có bước post),
+// tiến trình nền hay phiên khác vẫn bị phát hiện chậm nhất ở lệnh shell kế tiếp. Sửa bằng công cụ Edit/Write (đã qua
+// luật "ask" của QA) → hook PostToolUse cập nhật mốc cho đúng file đó.
+const baselinePath = (root) => path.join(root, 'logs', 'hook-state', 'baseline.json');
+
+// Danh sách file bảo vệ đổi (thêm / bớt mục) → mốc cũ không so được → đặt lại, không báo nhầm.
+const LIST_ID = JSON.stringify([PROTECTED_GLOBS, WATCH_ONLY_GLOBS]);
+
+function loadMark(root) {
+  try {
+    const m = JSON.parse(readFileSync(baselinePath(root), 'utf8'));
+    return m.list === LIST_ID ? new Map(m.files) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMark(root, files) {
+  const f = baselinePath(root);
+  mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ at: new Date().toISOString(), list: LIST_ID, files: [...files] }));
+  try {
+    renameSync(tmp, f);
+  } catch {
+    rmSync(tmp, { force: true }); // hook khác vừa ghi mốc — lần sau so lại
+  }
+}
+
+function logChanges(root, tool, cmd, changes) {
+  mkdirSync(path.join(root, 'logs'), { recursive: true });
+  appendFileSync(path.join(root, 'logs', 'protected-changes.log'), `${new Date().toISOString()}\t${tool}\t${cmd.replace(/\s+/g, ' ').slice(0, 300)}\t${changes.join(' | ')}\n`);
+}
+
+/** Dọn file trạng thái kiểu cũ (mỗi lệnh 1 file) còn sót. */
+function cleanupLegacy(root) {
+  const dir = path.join(root, 'logs', 'hook-state');
+  if (!existsSync(dir)) return;
+  for (const n of readdirSync(dir)) {
+    if (n === 'baseline.json' || !n.endsWith('.json')) continue;
+    try {
+      if (Date.now() - statSync(path.join(dir, n)).mtimeMs > 3600_000) rmSync(path.join(dir, n), { force: true });
+    } catch {
+      /* phiên khác vừa dọn */
+    }
+  }
 }
 
 export function runHook(mode, input, root) {
   const tool = input.tool_name;
+  // Edit / Write / NotebookEdit: luật "ask" trong settings đã hỏi QA → chỉ cập nhật mốc của đúng file vừa sửa.
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
+    if (mode !== 'post') return null;
+    const fp = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
+    const mark = loadMark(root);
+    if (!fp || !mark) return null;
+    const rel = path.relative(root, path.resolve(root, fp)).split(path.sep).join('/');
+    if (!isWatched(rel)) return null;
+    try {
+      const st = statSync(path.join(root, rel));
+      mark.set(rel, `${st.size}:${Math.round(st.mtimeMs)}`);
+    } catch {
+      mark.delete(rel);
+    }
+    saveMark(root, mark);
+    return null;
+  }
   if (tool !== 'Bash' && tool !== 'PowerShell') return null;
   const cmd = String(input.tool_input?.command ?? '');
-  const sf = stateFile(root, input);
+  const now = snapshotWatched(root);
+  const mark = loadMark(root);
   if (mode === 'pre') {
-    mkdirSync(path.dirname(sf), { recursive: true });
-    // Dọn trạng thái cũ (> 1 giờ) của lệnh bị chặn trước khi chạy — không có bước post tương ứng.
-    for (const n of readdirSync(path.dirname(sf))) {
-      const f = path.join(path.dirname(sf), n);
-      try {
-        if (Date.now() - statSync(f).mtimeMs > 3600_000) rmSync(f, { force: true });
-      } catch {
-        /* phiên khác vừa dọn */
-      }
+    cleanupLegacy(root);
+    saveMark(root, now);
+    // Thay đổi xảy ra từ lần kiểm tra trước mà chưa ai báo (lệnh trước thoát lỗi, tiến trình nền, phiên khác).
+    const missed = mark ? unexpectedChanges(mark, now, '') : [];
+    if (missed.length) {
+      logChanges(root, tool, `(phát hiện trước lệnh) ${cmd}`, missed);
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: `DỪNG: file bảo vệ đã thay đổi ngoài dự kiến kể từ lần kiểm tra trước (lệnh trước thoát lỗi / tiến trình nền / phiên khác): ${missed.join(', ')}. Lệnh này CHƯA chạy. Báo QA trước khi làm tiếp (đã ghi logs/protected-changes.log).`,
+        },
+      };
     }
-    writeFileSync(sf, JSON.stringify({ at: Date.now(), cmd, files: [...snapshotWatched(root)] }));
     const reasons = writeReasons(cmd, { tool, root });
     if (!reasons.length) return null;
     const hit = mentionsProtected(cmd, root);
@@ -297,19 +365,13 @@ export function runHook(mode, input, root) {
       },
     };
   }
-  // post
-  if (!existsSync(sf)) return null;
-  let saved;
-  try {
-    saved = JSON.parse(readFileSync(sf, 'utf8'));
-  } finally {
-    rmSync(sf, { force: true });
-  }
-  const changes = unexpectedChanges(new Map(saved.files), snapshotWatched(root), cmd);
+  // post (lệnh thành công) / post sau lệnh lỗi (nếu Claude Code gọi PostToolUseFailure)
+  saveMark(root, now);
+  if (!mark) return null;
+  const changes = unexpectedChanges(mark, now, cmd);
   if (!changes.length) return null;
   const msg = `File bảo vệ thay đổi sau lệnh shell: ${changes.join(', ')}. Dừng việc đang làm và báo QA (có thể do lệnh vừa chạy hoặc phiên khác đang sửa song song).`;
-  mkdirSync(path.join(root, 'logs'), { recursive: true });
-  appendFileSync(path.join(root, 'logs', 'protected-changes.log'), `${new Date().toISOString()}\t${tool}\t${cmd.replace(/\s+/g, ' ').slice(0, 300)}\t${changes.join(' | ')}\n`);
+  logChanges(root, tool, cmd, changes);
   return { decision: 'block', reason: msg, systemMessage: `⚠️ ${msg}` };
 }
 

@@ -1,0 +1,18 @@
+{
+  "//": "Chỉ dùng để KIỂM TRA KIỂU (npm run qa:tsc) — Playwright tự biên dịch khi chạy, không dùng file này để build.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["playwright.config.ts", "fixtures/**/*.ts", "utils/**/*.ts", "projects/*/tests/**/*.ts", "projects/*/pages/**/*.ts", "scripts/selftest/**/*.ts"],
+  "exclude": ["node_modules", ".wftest", "projects/*/tests/_explore/**"]
+}

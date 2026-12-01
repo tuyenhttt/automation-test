@@ -37,6 +37,9 @@ try {
   $projects = @(& node scripts/check-projects.mjs --list-enabled)
   $claude = (Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
   $settings = Join-Path $PSScriptRoot 'automation-settings.json'
+  # Đánh dấu lượt tự động: qa-state.mjs / approve-check.mjs từ chối các lệnh chỉ dành cho QA (tạm dừng / tiếp tục,
+  # xác nhận đã sửa flaky, dấu duyệt ghi tracker) — thêm 1 lớp ngoài luật quyền trong automation-settings.json.
+  $env:QA_AUTO_RUN = '1'
   foreach ($key in $projects) {
     if (-not ($key -match '^[a-z0-9-]+$')) { continue }
     $out = Join-Path $logDir "qa-daily-$stamp-$key.out.log"
